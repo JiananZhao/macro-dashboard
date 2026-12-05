@@ -544,7 +544,7 @@
       },
       dxy: {
         title: "廣義美元指數（Nominal Broad USD / DXY）",
-        note: "FRED DTWEXBGS — 全球金融條件總閘門",
+        note: "全球金融條件總閘門（主源 FRED DTWEXBGS，自動備援 ICE DXY）",
         guide: [
           "<b>美元急升</b>：對全球非美流動性與美股跨國企業海外營收折算產生緊縮效應。",
           "<b>避險微笑曲線</b>：極端鷹派加息或全球流動性危機時，美元呈現強避險走強。"
@@ -882,10 +882,11 @@
       if (key === "dxy") {
         const f = filterByMonths(s.dxy?.dates, s.dxy?.values, m);
         if (!f.dates.length) return { empty: "暫無美元指數數據" };
+        const srcLabel = MACRO_DATA?.meta?.dxy_source || "廣義美元指數 DTWEXBGS";
         const opt = base("指數點位");
         opt.xAxis.data = f.dates;
         opt.series = [{
-          name: "廣義美元指數 DTWEXBGS",
+          name: srcLabel,
           type: "line",
           showSymbol: false,
           lineStyle: { width: 2.3, color: "#38bdf8" },
@@ -1089,7 +1090,7 @@
         const banner = document.getElementById("status-banner");
         banner.style.display = "block";
         banner.textContent =
-          "尚未偵測到 docs/data/macro_data.json（首次 GitHub Actions 尚未執行完成）。請先在 Actions 頁面手動觸發一次 Update Macro Dashboard Data，等待約 3–5 分鐘變綠後重新整理。";
+          "尚未偵測到 docs/data/macro_data.json（首次 GitHub Actions 尚未執行完成）。請先在 Actions 頁面手動觸發一次 Update Macro Dashboard Data，等待約 2–3 分鐘變綠後重新整理。";
         document.getElementById("meta-updated").textContent = `等待首次數據 (${err.message})`;
       }
     }

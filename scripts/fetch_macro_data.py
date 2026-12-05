@@ -1,9 +1,9 @@
 """
 US Macro Economy, Market Liquidity & CICC Quadrant Data Pipeline (Fast & Resilient)
-Fetches 30+ official macro series (FRED, US Treasury, FactSet Earnings Insight,
-Yahoo Finance, SqueezeMetrics DIX, CNN Fear & Greed), computes S&P 500 market
-breadth (20/50/60/200MA) and the CICC 23-asset Win-Rate vs Odds quadrant, and
-exports a compact static JSON to docs/data/macro_data.json for GitHub Pages.
+Fetches 35 official FRED macro series, US Treasury daily yield curves, FactSet
+S&P 500 Earnings Insight, Yahoo Finance cross-asset series, SqueezeMetrics DIX,
+CNN Fear & Greed, S&P 500 market breadth (20/50/60/200MA), and CICC 23-asset
+Win-Rate vs Odds quadrant. Exports docs/data/macro_data.json + docs/data/health.json.
 """
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -40,6 +40,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 OUT_DIR = os.path.join(BASE_DIR, "docs", "data")
 OUT_JSON = os.path.join(OUT_DIR, "macro_data.json")
+HEALTH_JSON = os.path.join(OUT_DIR, "health.json")
 
 TREASURY_CSV = os.path.join(DATA_DIR, "daily-treasury-rates.csv")
 EPS_CSV = os.path.join(DATA_DIR, "sp500_ntm_eps.csv")
@@ -133,8 +134,8 @@ CICC_SECTOR_UNIVERSE = [
 ]
 
 
-def get_retry_session(total_retries: int = 2, backoff_factor: float = 0.5) -> requests.Session:
-    """Create a bounded requests session that never hangs indefinitely."""
+def get_retry_session(total_retries: int = 3, backoff_factor: float = 1.0) -> requests.Session:
+    """Create a bounded requests session with polite exponential backoff."""
     session = requests.Session()
     retries = Retry(
         total=total_retries,
@@ -206,7 +207,7 @@ def series_to_payload(df: pd.DataFrame, date_col: str, val_col: str, digits: int
 
 def fetch_fred_series(series_id: str, start_date: str) -> pd.DataFrame:
     """Fetch a single FRED series using official API if key is set, else fredgraph.csv."""
-    session = get_retry_session(total_retries=2, backoff_factor=0.5)
+    session = get_retry_session(total_retries=3, backoff_factor=1.2)
     api_key = os.environ.get("FRED_API_KEY", "").strip()
     if api_key:
         try:
@@ -218,7 +219,7 @@ def fetch_fred_series(series_id: str, start_date: str) -> pd.DataFrame:
                 "observation_start": start_date,
                 "sort_order": "asc",
             }
-            resp = session.get(url, params=params, timeout=(5, 12))
+            resp = session.get(url, params=params, timeout=(8, 22))
             if resp.status_code == 200:
                 obs = resp.json().get("observations", [])
                 if obs:
@@ -228,12 +229,15 @@ def fetch_fred_series(series_id: str, start_date: str) -> pd.DataFrame:
                     df = df.dropna().sort_values("date").reset_index(drop=True)
                     if not df.empty:
                         return df
+            else:
+                log(f"[WARN] FRED API HTTP {resp.status_code} for {series_id}")
         except Exception as exc:
             log(f"[WARN] FRED API failed for {series_id}: {exc}")
 
+    # Direct CSV fallback
     try:
         url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
-        resp = session.get(url, headers=BROWSER_HEADERS, timeout=(5, 12))
+        resp = session.get(url, headers=BROWSER_HEADERS, timeout=(8, 22))
         if resp.status_code == 200 and resp.text:
             df = pd.read_csv(io.StringIO(resp.text))
             if not df.empty and len(df.columns) >= 2:
@@ -244,6 +248,8 @@ def fetch_fred_series(series_id: str, start_date: str) -> pd.DataFrame:
                 df = df.dropna()
                 df = df[df["date"] >= pd.Timestamp(start_date)].sort_values("date").reset_index(drop=True)
                 return df
+        else:
+            log(f"[WARN] FRED CSV HTTP {resp.status_code} for {series_id}")
     except Exception as exc:
         log(f"[WARN] FRED CSV failed for {series_id}: {exc}")
 
@@ -251,31 +257,44 @@ def fetch_fred_series(series_id: str, start_date: str) -> pd.DataFrame:
 
 
 def fetch_all_fred_parallel() -> dict:
-    """Fetch all configured FRED series concurrently with bounded workers."""
+    """Fetch all configured FRED series with polite concurrency (3 workers) + retry pass for any misses."""
     results = {}
 
     def _task(key, cfg):
         series_id, start_date, transform, _digits = cfg
+        time.sleep(0.15)
         df_raw = fetch_fred_series(series_id, start_date)
         if key == "reserves" and df_raw.empty:
             df_raw = fetch_fred_series("WRESBAL", start_date)
         return key, apply_transform(df_raw, transform)
 
-    log(f"[FRED] Fetching {len(FRED_SERIES_CONFIG)} series concurrently (6 workers)...")
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    log(f"[FRED] Fetching {len(FRED_SERIES_CONFIG)} series (3 workers, polite pacing)...")
+    with ThreadPoolExecutor(max_workers=3) as pool:
         futures = {pool.submit(_task, k, cfg): k for k, cfg in FRED_SERIES_CONFIG.items()}
-        ok_cnt = 0
         for fut in as_completed(futures):
             k = futures[fut]
             try:
-                key, df_proc = fut.result(timeout=35)
+                key, df_proc = fut.result(timeout=60)
                 results[key] = df_proc
-                if not df_proc.empty:
-                    ok_cnt += 1
             except Exception as exc:
                 log(f"[WARN] FRED task {k} exception: {exc}")
                 results[k] = pd.DataFrame(columns=["date", "value"])
-    log(f"[FRED] Completed: {ok_cnt}/{len(FRED_SERIES_CONFIG)} series populated")
+
+    # Sequential second-chance retry for any series that failed due to transient throttling
+    missing_keys = [k for k, df in results.items() if df is None or df.empty]
+    if missing_keys:
+        log(f"[FRED] Retrying {len(missing_keys)} missing series sequentially: {missing_keys}")
+        for k in missing_keys:
+            time.sleep(0.8)
+            series_id, start_date, transform, _digits = FRED_SERIES_CONFIG[k]
+            df_raw = fetch_fred_series(series_id, start_date)
+            if k == "reserves" and df_raw.empty:
+                df_raw = fetch_fred_series("WRESBAL", start_date)
+            results[k] = apply_transform(df_raw, transform)
+
+    ok_cnt = sum(1 for v in results.values() if v is not None and not v.empty)
+    still_missing = [k for k, v in results.items() if v is None or v.empty]
+    log(f"[FRED] Completed: {ok_cnt}/{len(FRED_SERIES_CONFIG)} series populated (missing: {still_missing})")
     return results
 
 
@@ -839,7 +858,6 @@ def update_market_breadth(session: requests.Session) -> dict:
 
     if tickers:
         has_history = len(df_existing) >= 200
-        # Need ~310 calendar days (~215 trading days) to compute fresh 200MA on latest days; 460d if unseeded
         lookback_days = 320 if has_history else 460
         start_str = (datetime.date.today() - datetime.timedelta(days=lookback_days)).strftime("%Y-%m-%d")
         close_frames = []
@@ -1070,14 +1088,28 @@ def compute_cicc_quadrant() -> dict:
     return {"as_of": as_of, "items": items}
 
 
+def load_previous_payload() -> dict:
+    """Load previous macro_data.json so transient API failures never wipe out valid charts."""
+    if not os.path.exists(OUT_JSON):
+        return {}
+    try:
+        with open(OUT_JSON, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as exc:
+        log(f"[WARN] Could not load previous {OUT_JSON}: {exc}")
+        return {}
+
+
 def main():
     os.makedirs(DATA_DIR, exist_ok=True)
     os.makedirs(OUT_DIR, exist_ok=True)
-    fast_session = get_retry_session(total_retries=1, backoff_factor=0.4)
+    fast_session = get_retry_session(total_retries=2, backoff_factor=0.6)
+    prev_payload = load_previous_payload()
+    prev_series = prev_payload.get("series", {}) if isinstance(prev_payload, dict) else {}
 
-    log("=== Starting Fast US Macro Dashboard Data Pipeline ===")
+    log("=== Starting Resilient US Macro Dashboard Data Pipeline ===")
 
-    # 1. Parallel FRED fetch
+    # 1. Parallel FRED fetch (3 workers + sequential retry for any misses)
     fred_dfs = fetch_all_fred_parallel()
     series_payload = {}
     for key, (_sid, _start, _tr, digits) in FRED_SERIES_CONFIG.items():
@@ -1113,8 +1145,11 @@ def main():
     series_payload["core_capex_yoy"] = series_to_payload(compute_yoy_auto(fred_dfs.get("core_capex", pd.DataFrame())), "date", "value", 2)
     series_payload["psavert_ma12"] = series_to_payload(compute_rolling_ma(fred_dfs.get("psavert", pd.DataFrame()), 12), "date", "value", 2)
 
-    # 3. Batched Yahoo Finance macro tickers
-    yf_macro = fetch_yf_macro_batch(["^GSPC", "^MOVE", "^SKEW", "HG=F", "GC=F", "CL=F", "HYG", "TLT"], "2010-01-01")
+    # 3. Batched Yahoo Finance macro tickers (includes DX-Y.NYB, ^VIX, ^TNX as fallbacks)
+    yf_macro = fetch_yf_macro_batch(
+        ["^GSPC", "^MOVE", "^SKEW", "HG=F", "GC=F", "CL=F", "HYG", "TLT", "DX-Y.NYB", "^VIX", "^TNX"],
+        "2010-01-01",
+    )
     spx_df = yf_macro["^GSPC"]
     move_df = yf_macro["^MOVE"]
     skew_df = yf_macro["^SKEW"]
@@ -1140,27 +1175,75 @@ def main():
     go_df = compute_ratio(gc_df, cl_df, scale=1.0, min_den=10.0)
     series_payload["gold_oil"] = series_to_payload(go_df, "date", "value", 2)
 
-    # 4. External official endpoints (bounded fast timeouts)
+    # Smart fallback for DXY / VIX / 10Y if FRED failed
+    dxy_source = "FRED DTWEXBGS (廣義美元指數)"
+    if not series_payload.get("dxy", {}).get("dates"):
+        if prev_series.get("dxy", {}).get("dates"):
+            series_payload["dxy"] = prev_series["dxy"]
+            dxy_source = prev_payload.get("meta", {}).get("dxy_source", dxy_source)
+            log("[FALLBACK] Preserved cached dxy series")
+        elif not yf_macro["DX-Y.NYB"].empty:
+            series_payload["dxy"] = series_to_payload(yf_macro["DX-Y.NYB"], "date", "value", 2)
+            dxy_source = "Yahoo Finance ICE DXY (DX-Y.NYB 備援)"
+            log("[FALLBACK] Populated dxy from Yahoo Finance DX-Y.NYB")
+
+    if not series_payload.get("vix", {}).get("dates") and not yf_macro["^VIX"].empty:
+        series_payload["vix"] = series_to_payload(yf_macro["^VIX"], "date", "value", 2)
+        log("[FALLBACK] Populated vix from Yahoo Finance ^VIX")
+
+    if not series_payload.get("dgs10", {}).get("dates") and not yf_macro["^TNX"].empty:
+        series_payload["dgs10"] = series_to_payload(yf_macro["^TNX"], "date", "value", 2)
+        log("[FALLBACK] Populated dgs10 from Yahoo Finance ^TNX")
+
+    # Preserve-on-failure guard across all remaining series
+    health_series = {}
+    for k, val in list(series_payload.items()):
+        if not val.get("dates") and prev_series.get(k, {}).get("dates"):
+            series_payload[k] = prev_series[k]
+            status = "cached_fallback"
+            log(f"[FALLBACK] Preserved previous valid data for {k}")
+        elif val.get("dates"):
+            status = "ok"
+        else:
+            status = "empty"
+        cur = series_payload[k]
+        health_series[k] = {
+            "status": status,
+            "count": len(cur.get("dates", [])),
+            "latest_date": cur.get("latest_date"),
+            "latest": cur.get("latest"),
+        }
+
+    # 4. External official endpoints
     log("[TREASURY] Updating daily yield curve...")
     yield_curve = update_treasury_yield_curve(fast_session)
+    if not yield_curve.get("tenors") and prev_payload.get("yield_curve", {}).get("tenors"):
+        yield_curve = prev_payload["yield_curve"]
 
     log("[FACTSET] Updating S&P 500 NTM EPS & Forward P/E...")
     factset_eps = update_factset_ntm_eps(fast_session, spx_df)
+    if not factset_eps.get("dates") and prev_payload.get("factset_eps", {}).get("dates"):
+        factset_eps = prev_payload["factset_eps"]
 
     log("[SENTIMENT] Updating CNN Fear & Greed and DIX...")
     cnn_fgi = update_cnn_fear_greed(fast_session)
     dix = update_dix_data(fast_session)
 
-    # 5. CICC 23-asset quadrant (fast single batch)
+    # 5. CICC 23-asset quadrant
     cicc_quadrant = compute_cicc_quadrant()
+    if not cicc_quadrant.get("items") and prev_payload.get("cicc_quadrant", {}).get("items"):
+        cicc_quadrant = prev_payload["cicc_quadrant"]
 
-    # 6. S&P 500 market breadth (seeded + fast threaded batches with 100s cap)
+    # 6. S&P 500 market breadth
     market_breadth = update_market_breadth(fast_session)
 
+    updated_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     payload = {
         "meta": {
-            "updated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+            "updated_utc": updated_utc,
             "source_summary": "FRED, US Treasury, FactSet, Yahoo Finance, SqueezeMetrics, CNN",
+            "dxy_source": dxy_source,
+            "fred_api_key_configured": bool(os.environ.get("FRED_API_KEY", "").strip()),
         },
         "series": series_payload,
         "yield_curve": yield_curve,
@@ -1174,8 +1257,29 @@ def main():
     with open(OUT_JSON, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
+    empty_keys = [k for k, v in health_series.items() if v["status"] == "empty"]
+    health_report = {
+        "updated_utc": updated_utc,
+        "fred_api_key_configured": bool(os.environ.get("FRED_API_KEY", "").strip()),
+        "dxy_source": dxy_source,
+        "total_series": len(health_series),
+        "ok_series": sum(1 for v in health_series.values() if v["status"] != "empty"),
+        "empty_series": empty_keys,
+        "modules": {
+            "yield_curve_snapshots": len(yield_curve.get("snapshots", [])),
+            "factset_eps_rows": len(factset_eps.get("dates", [])),
+            "cnn_fgi_rows": len(cnn_fgi.get("dates", [])),
+            "dix_rows": len(dix.get("dates", [])),
+            "market_breadth_rows": len(market_breadth.get("dates", [])),
+            "cicc_items": len(cicc_quadrant.get("items", [])),
+        },
+        "series": health_series,
+    }
+    with open(HEALTH_JSON, "w", encoding="utf-8") as f:
+        json.dump(health_report, f, ensure_ascii=False, indent=2, allow_nan=False)
+
     size_kb = os.path.getsize(OUT_JSON) / 1024.0
-    log(f"=== Pipeline Complete: wrote {OUT_JSON} ({size_kb:.1f} KB) ===")
+    log(f"=== Pipeline Complete: wrote {OUT_JSON} ({size_kb:.1f} KB), empty={empty_keys} ===")
 
 
 if __name__ == "__main__":
