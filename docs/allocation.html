@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>大類資產與板塊輪動配置看板</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --sidebar-bg: #0f172a;
+      --surface: #131c31;
+      --surface-alt: #18233c;
+      --border: #25344f;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+      --purple: #a78bfa;
+      --scale: 1;
+    }
+    body.light {
+      --bg: #f8fafc;
+      --sidebar-bg: #ffffff;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+    }
+    * { box-sizing: border-box; }
+    html { font-size: calc(16px * var(--scale)); }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Microsoft JhengHei", "PingFang SC", sans-serif;
+      line-height: 1.48;
+      overflow-x: hidden;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      min-height: 52px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      padding: 0.35rem 1.1rem;
+      background: var(--sidebar-bg);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+    }
+    .brand { font-size: 1.05rem; font-weight: 700; }
+    .updated-pill {
+      font-size: 0.78rem;
+      color: var(--muted);
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.16rem 0.6rem;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+    .btn-group {
+      display: inline-flex;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      overflow: hidden;
+    }
+    .btn-group button {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 0.32rem 0.58rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-group button:hover { color: var(--text); background: rgba(56, 189, 248, 0.14); }
+    .btn-group button.active { background: var(--accent); color: #ffffff; }
+    .icon-btn {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 0.32rem 0.62rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .nav-link-btn {
+      text-decoration: none;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 7px;
+      padding: 0.32rem 0.65rem;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    .nav-link-btn:hover { background: var(--accent); color: #ffffff; }
+
+    .container {
+      max-width: 1580px;
+      margin: 0 auto;
+      padding: 0.95rem 1.15rem 2.4rem;
+    }
+    .sub-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 0.9rem;
+    }
+    .pill-tabs {
+      display: inline-flex;
+      gap: 0.45rem;
+      background: var(--surface);
+      padding: 0.3rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .pill-tab {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 7px;
+      padding: 0.46rem 0.95rem;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .pill-tab:hover { color: var(--text); }
+    .pill-tab.active { background: var(--accent); color: #ffffff; }
+
+    .view-panel { display: none; }
+    .view-panel.active { display: block; }
+
+    .status-banner {
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      color: var(--yellow);
+      padding: 0.9rem 1.1rem;
+      border-radius: 10px;
+      margin-bottom: 0.9rem;
+      font-size: 0.92rem;
+      display: none;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 0.95rem;
+    }
+    @media (max-width: 1120px) {
+      .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .summary-grid { grid-template-columns: 1fr; }
+    }
+    .summary-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 0.8rem 0.95rem;
+      font-size: 0.86rem;
+    }
+    .summary-card h3 {
+      margin: 0 0 0.5rem;
+      font-size: 0.92rem;
+      color: var(--text);
+    }
+    .s-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.45rem;
+      margin-bottom: 0.28rem;
+    }
+    .badge { padding: 0.1rem 0.46rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+    .badge-green { background: rgba(34, 197, 94, 0.18); color: #22c55e; }
+    .badge-yellow { background: rgba(245, 158, 11, 0.20); color: #f59e0b; }
+    .badge-red { background: rgba(239, 68, 68, 0.20); color: #ef4444; }
+    .badge-blue { background: rgba(56, 189, 248, 0.18); color: var(--accent); }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.85rem 1rem 0.75rem;
+      margin-bottom: 0.95rem;
+      min-width: 0;
+    }
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      padding-bottom: 0.45rem;
+      margin-bottom: 0.45rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .chart-title { margin: 0; font-size: 1rem; font-weight: 700; }
+    .chart-note { font-size: 0.8rem; color: var(--muted); margin-top: 0.12rem; }
+    .card-actions { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+    .mini-btn {
+      background: var(--surface-alt);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.22rem 0.52rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mini-btn:hover, .mini-btn.active { color: var(--accent); border-color: var(--accent); }
+
+    .guide-popover {
+      display: none;
+      background: var(--surface-alt);
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 0.6rem 0.82rem;
+      margin-bottom: 0.55rem;
+      font-size: 0.84rem;
+    }
+    .guide-popover.open { display: block; }
+    .guide-popover ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }
+    .guide-popover li { margin-bottom: 0.2rem; }
+
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+      margin-bottom: 0.6rem;
+      padding: 0.48rem 0.72rem;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.85rem;
+    }
+    .filter-bar select, .filter-bar input {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.28rem 0.55rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+
+    .quadrant-box { width: 100%; height: 560px; }
+    .chart-grid-2x2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.9rem;
+    }
+    @media (max-width: 980px) {
+      .chart-grid-2x2 { grid-template-columns: 1fr; }
+    }
+    .chart-grid-2x2 .chart-card { margin-bottom: 0; }
+    .ratio-box { width: 100%; height: 330px; }
+    .empty-msg {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: var(--muted);
+      font-size: 0.9rem;
+      text-align: center;
+      padding: 1rem;
+    }
+
+    /* Sortable Table */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    table.data-table th, table.data-table td {
+      padding: 0.58rem 0.72rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      text-align: left;
+      white-space: nowrap;
+    }
+    table.data-table th {
+      background: var(--surface-alt);
+      font-weight: 700;
+      user-select: none;
+    }
+    table.data-table th.sortable { cursor: pointer; }
+    table.data-table th.sortable:hover { color: var(--accent); }
+    table.data-table tr:hover td { background: rgba(56, 189, 248, 0.08); }
+    .bar-bg {
+      width: 64px;
+      height: 7px;
+      background: rgba(148, 163, 184, 0.22);
+      border-radius: 999px;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 6px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; }
+
+    /* Fullscreen Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(2, 6, 23, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.2rem;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: min(94vw, 1440px);
+      height: 86vh;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1rem 1.2rem;
+      display: flex;
+      flex-direction: column;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.8rem;
+      padding-bottom: 0.6rem;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 0.6rem;
+    }
+    .modal-title { font-size: 1.12rem; font-weight: 700; margin: 0; }
+    .modal-sub { font-size: 0.82rem; color: var(--muted); margin-top: 0.15rem; }
+    .modal-chart { flex: 1 1 auto; width: 100%; min-height: 360px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="nav-link-btn" href="./macro.html">← 美國宏觀看板</a>
+      <span class="brand">大類資產與板塊輪動配置看板</span>
+      <span class="updated-pill" id="meta-updated">載入中...</span>
+    </div>
+    <div class="topbar-right">
+      <div class="btn-group" id="range-group" aria-label="跨資產時間跨度">
+        <button data-months="3">3M</button>
+        <button data-months="12">1Y</button>
+        <button data-months="36">3Y</button>
+        <button data-months="60" class="active">5Y</button>
+        <button data-months="120">10Y</button>
+        <button data-months="0">MAX</button>
+      </div>
+      <div class="btn-group" aria-label="字體縮放">
+        <button id="zoom-out">A-</button>
+        <button id="zoom-reset">100%</button>
+        <button id="zoom-in">A+</button>
+      </div>
+      <button class="icon-btn" id="theme-toggle">日間</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="status-banner" id="status-banner"></div>
+
+    <div class="sub-tabs">
+      <div class="pill-tabs" role="tablist">
+        <button class="pill-tab active" data-tab="quadrant">1. 中金 23 檔「勝率–賠率」四象限與比選表</button>
+        <button class="pill-tab" data-tab="cross">2. 跨資產宏觀溫度計（銅金比 / HYG-TLT / 金油比 / DXY）</button>
+      </div>
+      <span class="chart-note" id="cicc-asof">共用 macro_data.json 預計算靜態快照</span>
+    </div>
+
+    <!-- Tab 1: CICC 23-Asset Quadrant + Table -->
+    <section class="view-panel active" id="panel-quadrant">
+      <div class="summary-grid" id="cicc-summary"></div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <div>
+            <h2 class="chart-title">中金「勝率 – 賠率」23 檔美股行業與大類資產四象限雷達</h2>
+            <div class="chart-note">橫軸：賠率評分（越向右越低估／安全邊際越高）｜ 縱軸：勝率評分（越向上動能越強）｜ 氣泡大小對應綜合評分</div>
+          </div>
+          <div class="card-actions">
+            <button class="mini-btn" id="btn-quad-guide">方法論說明</button>
+            <button class="mini-btn" id="btn-quad-expand">全屏放大</button>
+          </div>
+        </div>
+        <div class="guide-popover" id="quad-guide">
+          <ul>
+            <li><b>第一象限（戴維斯雙擊，右上）</b>：高勝率＋高賠率（景氣順風且相對大盤低估），優先核心配置。</li>
+            <li><b>第二象限（動量順勢，左上）</b>：高勝率＋低賠率（強動能但估值透支），順勢持有但嚴設追蹤止損。</li>
+            <li><b>第三象限（戴維斯雙殺，左下）</b>：低勝率＋低賠率，雙重承壓，堅決迴避或減倉。</li>
+            <li><b>第四象限（價值窪地，右下）</b>：低勝率＋高賠率，左側分批潛伏，耐心等待動能拐點。</li>
+          </ul>
+        </div>
+        <div class="filter-bar">
+          <label for="cicc-cat"><b>聚焦分類：</b></label>
+          <select id="cicc-cat">
+            <option value="ALL">全部 23 檔全景</option>
+            <option value="科技硬件与互联网">科技硬體與網際網路</option>
+            <option value="顺周期与高端制造">順週期與高端製造</option>
+            <option value="防御、电力与内需">防禦、電力與內需</option>
+            <option value="宏观大类资产">宏觀大類資產</option>
+          </select>
+          <label for="cicc-filter"><b>篩選條件：</b></label>
+          <select id="cicc-filter">
+            <option value="ALL">全部標的</option>
+            <option value="UNDER">低估區（賠率 ≥ 55）</option>
+            <option value="OVER">高估區（賠率 &lt; 45）</option>
+            <option value="HIGH_WIN">高勝率順風（勝率 ≥ 60）</option>
+            <option value="Q1">僅看第一象限（戴維斯雙擊）</option>
+          </select>
+          <label for="cicc-search"><b>搜尋代碼：</b></label>
+          <input type="text" id="cicc-search" placeholder="如 SMH / TLT / GLD" style="width:150px;" />
+        </div>
+        <div class="quadrant-box" id="chart-quadrant"></div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <div>
+            <h2 class="chart-title">23 檔資產「勝率 – 賠率 – 估值診斷」全景明細表</h2>
+            <div class="chart-note">點擊帶有 ⇅ 的欄位標題可即時升降冪排序</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>代碼</th>
+                <th>資產 / 板塊</th>
+                <th>分類</th>
+                <th>最新價</th>
+                <th>估值診斷</th>
+                <th class="sortable" data-sort="odds_score">賠率評分 ⇅</th>
+                <th class="sortable" data-sort="win_score">勝率評分 ⇅</th>
+                <th class="sortable" data-sort="composite_score">綜合分 ⇅</th>
+                <th>所屬象限</th>
+                <th class="sortable" data-sort="rel_percentile_5y">相對大盤5Y分位 ⇅</th>
+                <th class="sortable" data-sort="mom_12_1">12-1M動量 ⇅</th>
+                <th class="sortable" data-sort="bias_200">200日偏離 ⇅</th>
+                <th>戰術建議</th>
+              </tr>
+            </thead>
+            <tbody id="cicc-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Cross-Asset 2x2 Ratios -->
+    <section class="view-panel" id="panel-cross">
+      <div class="chart-grid-2x2">
+        <div class="chart-card" data-ratio="copper_gold"></div>
+        <div class="chart-card" data-ratio="hyg_tlt"></div>
+        <div class="chart-card" data-ratio="gold_oil"></div>
+        <div class="chart-card" data-ratio="dxy"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Fullscreen Modal -->
+  <div class="modal-backdrop" id="chart-modal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div>
+          <h3 class="modal-title" id="modal-title"></h3>
+          <div class="modal-sub" id="modal-sub"></div>
+        </div>
+        <button class="icon-btn" id="modal-close">✕ 關閉 (Esc)</button>
+      </div>
+      <div class="modal-chart" id="modal-chart"></div>
+    </div>
+  </div>
+
+  <script>
+    let MACRO_DATA = null;
+    let ACTIVE_TAB = "quadrant";
+    let CURRENT_MONTHS = 60;
+    let ZOOM_SCALE = 1.0;
+    let IS_LIGHT = false;
+    let SORT_KEY = "composite_score";
+    let SORT_ASC = false;
+    let MODAL_CHART = null;
+    let MODAL_TYPE = null;
+    const CHARTS = {};
+    let CROSS_RENDERED = false;
+
+    const RATIO_META = {
+      copper_gold: {
+        title: "銅金比（Copper / Gold × 1000）",
+        note: "工業週期復甦 vs 終極避險風向標（含 50MA）",
+        guide: [
+          "<b>比率突破 50MA 上行</b>：實體工業需求回暖，偏向 Risk-on 與順週期風格。",
+          "<b>比率持續走低</b>：經濟降速與避險情緒升溫，通常壓制長端美債殖利率與順週期板塊。"
+        ],
+      },
+      hyg_tlt: {
+        title: "信用風險偏好比率（HYG / TLT）",
+        note: "高收益債相對長端國債比值（含 50MA）",
+        guide: [
+          "<b>穩步上行</b>：信用息差平穩，市場風險偏好良好。",
+          "<b>破位跌穿 50MA</b>：信用風險升溫且避險資金轉入國債，常為股市調整早期預警。"
+        ],
+      },
+      gold_oil: {
+        title: "金油比（Gold / Oil Ratio）",
+        note: "1 盎司黃金可買原油桶數 ｜ 虛線 15（過熱）/ 25（衰退避險）",
+        guide: [
+          "<b>&gt; 25–30</b>：常見於總需求驟降（油價跌）疊加避險爆發（金價漲）的衰退風險階段。",
+          "<b>&lt; 15</b>：工業需求旺盛或能源供給衝擊，伴隨較強大宗通脹壓力。"
+        ],
+      },
+      dxy: {
+        title: "廣義美元指數（Nominal Broad USD / DXY）",
+        note: "FRED DTWEXBGS — 全球金融條件總閘門",
+        guide: [
+          "<b>美元急升</b>：對全球非美流動性與美股跨國企業海外營收折算產生緊縮效應。",
+          "<b>避險微笑曲線</b>：極端鷹派加息或全球流動性危機時，美元呈現強避險走強。"
+        ],
+      },
+    };
+
+    const CAT_DISPLAY = {
+      "科技硬件与互联网": "科技硬體與網際網路",
+      "顺周期与高端制造": "順週期與高端製造",
+      "防御、电力与内需": "防禦、電力與內需",
+      "宏观大类资产": "宏觀大類資產",
+    };
+
+    function themePalette() {
+      return IS_LIGHT
+        ? {
+            text: "#0f172a",
+            muted: "#475569",
+            axisLine: "#94a3b8",
+            splitLine: "rgba(15, 23, 42, 0.08)",
+            tooltipBg: "#ffffff",
+            tooltipBorder: "#cbd5e1",
+            tooltipText: "#0f172a",
+          }
+        : {
+            text: "#f1f5f9",
+            muted: "#94a3b8",
+            axisLine: "#475569",
+            splitLine: "rgba(148, 163, 184, 0.13)",
+            tooltipBg: "#0f172a",
+            tooltipBorder: "#475569",
+            tooltipText: "#f8fafc",
+          };
+    }
+
+    function filterByMonths(dates, values, months) {
+      if (!dates || !dates.length) return { dates: [], values: [] };
+      if (!months || months <= 0) return { dates, values };
+      const last = new Date(dates[dates.length - 1]);
+      const cutoff = new Date(last);
+      cutoff.setMonth(cutoff.getMonth() - months);
+      const cutStr = cutoff.toISOString().slice(0, 10);
+      const outD = [];
+      const outV = [];
+      for (let i = 0; i < dates.length; i++) {
+        if (dates[i] >= cutStr) {
+          outD.push(dates[i]);
+          outV.push(values[i]);
+        }
+      }
+      return { dates: outD, values: outV };
+    }
+
+    function alignMulti(namedList, months) {
+      const dateSet = new Set();
+      const maps = namedList.map(item => {
+        const f = filterByMonths(item?.dates || [], item?.values || [], months);
+        const m = new Map();
+        for (let i = 0; i < f.dates.length; i++) {
+          dateSet.add(f.dates[i]);
+          m.set(f.dates[i], f.values[i]);
+        }
+        return m;
+      });
+      const dates = Array.from(dateSet).sort();
+      return {
+        dates,
+        series: maps.map(m => {
+          let last = null;
+          return dates.map(d => {
+            if (m.has(d)) last = m.get(d);
+            return last;
+          });
+        }),
+      };
+    }
+
+    function buildQuadrantOption(items, isModal = false) {
+      const p = themePalette();
+      const catColors = {
+        "科技硬件与互联网": "#38bdf8",
+        "顺周期与高端制造": "#f97316",
+        "防御、电力与内需": "#a78bfa",
+        "宏观大类资产": "#22c55e",
+      };
+      const cats = [...new Set(items.map(it => it.category))];
+      const series = cats.map((cat, idx) => {
+        const sub = items.filter(it => it.category === cat);
+        const sObj = {
+          name: CAT_DISPLAY[cat] || cat,
+          type: "scatter",
+          symbolSize: d => Math.max(15, Math.min(36, (d[2] - 18) * 0.48)),
+          itemStyle: { color: catColors[cat] || "#94a3b8", borderColor: "#ffffff", borderWidth: 1.5, opacity: 0.92 },
+          label: {
+            show: true,
+            position: "top",
+            color: p.text,
+            fontSize: isModal ? 13 : 12,
+            formatter: param => `${param.data[3].name} (${param.data[3].ticker})`,
+          },
+          data: sub.map(it => [it.odds_score, it.win_score, it.composite_score, it]),
+        };
+        if (idx === 0) {
+          sObj.markLine = {
+            silent: true,
+            symbol: "none",
+            lineStyle: { color: p.axisLine, width: 1.5, type: "dashed" },
+            data: [{ xAxis: 50 }, { yAxis: 50 }],
+          };
+          sObj.markArea = {
+            silent: true,
+            data: [
+              [{ name: "第一象限: 戴維斯雙擊\n高勝率 + 低估值", xAxis: 50, yAxis: 50, itemStyle: { color: "rgba(34,197,94,0.07)" }, label: { position: "insideTopRight", color: "#22c55e", fontSize: 13, fontWeight: "bold" } }, { xAxis: 100, yAxis: 100 }],
+              [{ name: "第二象限: 動量順勢\n高勝率 + 高估值", xAxis: 0, yAxis: 50, itemStyle: { color: "rgba(168,85,247,0.07)" }, label: { position: "insideTopLeft", color: "#a78bfa", fontSize: 13, fontWeight: "bold" } }, { xAxis: 50, yAxis: 100 }],
+              [{ name: "第三象限: 戴維斯雙殺\n低勝率 + 高估值", xAxis: 0, yAxis: 0, itemStyle: { color: "rgba(239,68,68,0.07)" }, label: { position: "insideBottomLeft", color: "#ef4444", fontSize: 13, fontWeight: "bold" } }, { xAxis: 50, yAxis: 50 }],
+              [{ name: "第四象限: 價值窪地\n低勝率 + 低估值", xAxis: 50, yAxis: 0, itemStyle: { color: "rgba(245,158,11,0.07)" }, label: { position: "insideBottomRight", color: "#f59e0b", fontSize: 13, fontWeight: "bold" } }, { xAxis: 100, yAxis: 50 }],
+            ],
+          };
+        }
+        return sObj;
+      });
+
+      return {
+        backgroundColor: "transparent",
+        tooltip: {
+          trigger: "item",
+          backgroundColor: p.tooltipBg,
+          borderColor: p.tooltipBorder,
+          textStyle: { color: p.tooltipText, fontSize: 13 },
+          formatter: param => {
+            const it = param.data[3];
+            return `
+              <b>${it.name} (${it.ticker})</b><br/>
+              最新價：$${it.price} ｜ 診斷：<b>${it.valuation_tag}</b><br/>
+              賠率評分：<b>${it.odds_score}</b> / 100 ｜ 勝率評分：<b>${it.win_score}</b> / 100<br/>
+              相對大盤 5Y 分位：${it.rel_percentile_5y}% ｜ 12-1M 動量：${it.mom_12_1 >= 0 ? "+" : ""}${it.mom_12_1}%<br/>
+              200日均線偏離：${it.bias_200 >= 0 ? "+" : ""}${it.bias_200}%<br/>
+              戰術建議：<b>${it.action}</b><br/>
+              <span style="color:#94a3b8">${it.desc}</span>
+            `;
+          },
+        },
+        legend: { top: 4, textStyle: { color: p.text, fontSize: 13 } },
+        grid: { top: 46, left: 60, right: 26, bottom: 48 },
+        xAxis: {
+          type: "value",
+          name: "賠率評分（越向右越低估／安全邊際越高）",
+          nameLocation: "middle",
+          nameGap: 30,
+          min: 0,
+          max: 100,
+          nameTextStyle: { color: p.text, fontSize: 13, fontWeight: 600 },
+          axisLabel: { color: p.muted, fontSize: 13 },
+          splitLine: { lineStyle: { color: p.splitLine } },
+        },
+        yAxis: {
+          type: "value",
+          name: "勝率評分（越向上景氣動能越強）",
+          nameLocation: "middle",
+          nameGap: 42,
+          min: 0,
+          max: 100,
+          nameTextStyle: { color: p.text, fontSize: 13, fontWeight: 600 },
+          axisLabel: { color: p.muted, fontSize: 13 },
+          splitLine: { lineStyle: { color: p.splitLine } },
+        },
+        series,
+      };
+    }
+
+    function getFilteredCiccItems() {
+      const all = (MACRO_DATA?.cicc_quadrant?.items) || [];
+      const cat = document.getElementById("cicc-cat").value;
+      const flt = document.getElementById("cicc-filter").value;
+      const kw = document.getElementById("cicc-search").value.trim().toLowerCase();
+
+      return all.filter(it => {
+        if (cat !== "ALL" && it.category !== cat) return false;
+        if (flt === "UNDER" && it.odds_score < 55) return false;
+        if (flt === "OVER" && it.odds_score >= 45) return false;
+        if (flt === "HIGH_WIN" && it.win_score < 60) return false;
+        if (flt === "Q1" && it.q_code !== "Q1") return false;
+        if (kw && !it.ticker.toLowerCase().includes(kw) && !it.name.toLowerCase().includes(kw)) return false;
+        return true;
+      });
+    }
+
+    function renderQuadrantAndTable() {
+      const q = MACRO_DATA?.cicc_quadrant || { as_of: null, items: [] };
+      const all = q.items || [];
+      if (!all.length) {
+        document.getElementById("chart-quadrant").innerHTML = `<div class="empty-msg">暫無中金 23 檔四象限數據</div>`;
+        return;
+      }
+      if (q.as_of) {
+        document.getElementById("cicc-asof").textContent = `板塊計分基準日：${q.as_of} ｜ 共 ${all.length} 檔資產`;
+      }
+
+      const topUnder = [...all].sort((a, b) => b.odds_score - a.odds_score).slice(0, 3);
+      const topOver = [...all].sort((a, b) => a.odds_score - b.odds_score).slice(0, 3);
+      const topWin = [...all].sort((a, b) => b.win_score - a.win_score).slice(0, 3);
+      const cnt = { Q1: 0, Q2: 0, Q3: 0, Q4: 0 };
+      all.forEach(it => { if (cnt[it.q_code] != null) cnt[it.q_code]++; });
+
+      document.getElementById("cicc-summary").innerHTML = `
+        <div class="summary-card">
+          <h3>最具安全邊際 / 低估 Top 3</h3>
+          ${topUnder.map(r => `<div class="s-row"><span><b>${r.name}</b> (${r.ticker})</span><span class="badge badge-green">賠率 ${r.odds_score}</span></div>`).join("")}
+        </div>
+        <div class="summary-card">
+          <h3>估值透支 / 防回調 Top 3</h3>
+          ${topOver.map(r => `<div class="s-row"><span><b>${r.name}</b> (${r.ticker})</span><span class="badge badge-red">賠率 ${r.odds_score}</span></div>`).join("")}
+        </div>
+        <div class="summary-card">
+          <h3>景氣動量最強 Top 3（勝率）</h3>
+          ${topWin.map(r => `<div class="s-row"><span><b>${r.name}</b> (${r.ticker})</span><span class="badge badge-blue">勝率 ${r.win_score}</span></div>`).join("")}
+        </div>
+        <div class="summary-card">
+          <h3>23 檔資產四象限分布</h3>
+          <div class="s-row"><span>第一象限（戴維斯雙擊）</span><b>${cnt.Q1} 個</b></div>
+          <div class="s-row"><span>第二象限（動量順勢）</span><b>${cnt.Q2} 個</b></div>
+          <div class="s-row"><span>第三象限（戴維斯雙殺）</span><b>${cnt.Q3} 個</b></div>
+          <div class="s-row"><span>第四象限（價值窪地）</span><b>${cnt.Q4} 個</b></div>
+        </div>
+      `;
+
+      const filtered = getFilteredCiccItems();
+      const box = document.getElementById("chart-quadrant");
+      if (!filtered.length) {
+        if (CHARTS.quadrant) { CHARTS.quadrant.dispose(); delete CHARTS.quadrant; }
+        box.innerHTML = `<div class="empty-msg">沒有符合當前篩選條件的標的</div>`;
+      } else {
+        if (!CHARTS.quadrant) {
+          box.innerHTML = "";
+          CHARTS.quadrant = echarts.init(box);
+        }
+        CHARTS.quadrant.setOption(buildQuadrantOption(filtered, false), true);
+        CHARTS.quadrant.resize();
+      }
+
+      const sorted = [...filtered].sort((a, b) => {
+        const av = a[SORT_KEY] ?? -9999;
+        const bv = b[SORT_KEY] ?? -9999;
+        return SORT_ASC ? av - bv : bv - av;
+      });
+      const bar = (val, col) => `<span class="bar-bg"><span class="bar-fill" style="width:${val}%;background:${col}"></span></span><b>${val}</b>`;
+      document.getElementById("cicc-tbody").innerHTML = sorted.map(r => {
+        const cls = r.odds_score >= 55 ? "badge-green" : r.odds_score < 45 ? "badge-red" : "badge-blue";
+        return `
+          <tr>
+            <td><b>${r.ticker}</b></td>
+            <td>${r.name}</td>
+            <td>${CAT_DISPLAY[r.category] || r.category}</td>
+            <td>$${r.price}</td>
+            <td><span class="badge ${cls}">${r.valuation_tag}</span></td>
+            <td>${bar(r.odds_score, "#22c55e")}</td>
+            <td>${bar(r.win_score, "#38bdf8")}</td>
+            <td><b>${r.composite_score}</b></td>
+            <td>${r.quadrant}</td>
+            <td>${r.rel_percentile_5y}%</td>
+            <td>${r.mom_12_1 >= 0 ? "+" : ""}${r.mom_12_1}%</td>
+            <td>${r.bias_200 >= 0 ? "+" : ""}${r.bias_200}%</td>
+            <td>${r.action}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function buildRatioOption(key, isModal = false) {
+      const s = MACRO_DATA?.series || {};
+      const m = isModal ? 0 : CURRENT_MONTHS;
+      const p = themePalette();
+      const base = (yName) => ({
+        backgroundColor: "transparent",
+        tooltip: {
+          trigger: "axis",
+          axisPointer: { type: isModal ? "cross" : "line" },
+          backgroundColor: p.tooltipBg,
+          borderColor: p.tooltipBorder,
+          textStyle: { color: p.tooltipText, fontSize: 13 },
+        },
+        legend: { top: 2, textStyle: { color: p.text, fontSize: 13 } },
+        grid: { top: 40, left: 56, right: 24, bottom: isModal ? 70 : 30 },
+        xAxis: { type: "category", axisLine: { lineStyle: { color: p.axisLine } }, axisLabel: { color: p.muted, fontSize: 12 } },
+        yAxis: { type: "value", scale: true, name: yName, nameTextStyle: { color: p.muted, fontSize: 12 }, axisLabel: { color: p.muted, fontSize: 12 }, splitLine: { lineStyle: { color: p.splitLine } } },
+        ...(isModal ? {
+          dataZoom: [
+            { type: "inside", start: 0, end: 100 },
+            { type: "slider", start: 0, end: 100, bottom: 12, height: 26, borderColor: p.axisLine, textStyle: { color: p.muted, fontSize: 12 } },
+          ],
+        } : {}),
+      });
+
+      if (key === "copper_gold") {
+        const a = alignMulti([s.copper_gold, s.copper_gold_ma50], m);
+        if (!a.dates.length) return { empty: "暫無銅金比數據" };
+        const opt = base("×1000");
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          { name: "銅金比 (×1000)", type: "line", showSymbol: false, lineStyle: { width: 2.3, color: "#f59e0b" }, data: a.series[0] },
+          { name: "50日均線", type: "line", showSymbol: false, lineStyle: { width: 1.6, type: "dashed", color: "#94a3b8" }, data: a.series[1] },
+        ];
+        return opt;
+      }
+
+      if (key === "hyg_tlt") {
+        const a = alignMulti([s.hyg_tlt, s.hyg_tlt_ma50], m);
+        if (!a.dates.length) return { empty: "暫無 HYG / TLT 數據" };
+        const opt = base("比值");
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          { name: "HYG / TLT", type: "line", showSymbol: false, lineStyle: { width: 2.3, color: "#22c55e" }, data: a.series[0] },
+          { name: "50日均線", type: "line", showSymbol: false, lineStyle: { width: 1.6, type: "dashed", color: "#94a3b8" }, data: a.series[1] },
+        ];
+        return opt;
+      }
+
+      if (key === "gold_oil") {
+        const f = filterByMonths(s.gold_oil?.dates, s.gold_oil?.values, m);
+        if (!f.dates.length) return { empty: "暫無金油比數據" };
+        const opt = base("桶/盎司");
+        opt.xAxis.data = f.dates;
+        opt.series = [{
+          name: "金油比 (Gold / Oil)",
+          type: "line",
+          showSymbol: false,
+          lineStyle: { width: 2.3, color: "#f59e0b" },
+          markLine: { silent: true, symbol: "none", lineStyle: { type: "dashed" }, data: [{ yAxis: 15, lineStyle: { color: "#22c55e" } }, { yAxis: 25, lineStyle: { color: "#ef4444" } }] },
+          data: f.values,
+        }];
+        return opt;
+      }
+
+      if (key === "dxy") {
+        const f = filterByMonths(s.dxy?.dates, s.dxy?.values, m);
+        if (!f.dates.length) return { empty: "暫無美元指數數據" };
+        const opt = base("指數點位");
+        opt.xAxis.data = f.dates;
+        opt.series = [{
+          name: "廣義美元指數 DTWEXBGS",
+          type: "line",
+          showSymbol: false,
+          lineStyle: { width: 2.3, color: "#38bdf8" },
+          data: f.values,
+        }];
+        return opt;
+      }
+
+      return { empty: "未定義圖表" };
+    }
+
+    function buildRatioShells() {
+      document.querySelectorAll(".chart-card[data-ratio]").forEach(card => {
+        const key = card.dataset.ratio;
+        const meta = RATIO_META[key];
+        card.innerHTML = `
+          <div class="chart-header">
+            <div>
+              <h3 class="chart-title">${meta.title}</h3>
+              <div class="chart-note">${meta.note}</div>
+            </div>
+            <div class="card-actions">
+              <button class="mini-btn" data-rguide="${key}">說明</button>
+              <button class="mini-btn" data-rexpand="${key}">放大</button>
+            </div>
+          </div>
+          <div class="guide-popover" id="rguide-${key}">
+            <ul>${meta.guide.map(g => `<li>${g}</li>`).join("")}</ul>
+          </div>
+          <div class="ratio-box" id="rbox-${key}"></div>
+        `;
+      });
+
+      document.querySelectorAll("[data-rguide]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const pop = document.getElementById("rguide-" + btn.dataset.rguide);
+          if (pop) {
+            pop.classList.toggle("open");
+            btn.classList.toggle("active", pop.classList.contains("open"));
+          }
+        });
+      });
+
+      document.querySelectorAll("[data-rexpand]").forEach(btn => {
+        btn.addEventListener("click", () => openModal("ratio:" + btn.dataset.rexpand));
+      });
+    }
+
+    function renderCrossRatios() {
+      if (!MACRO_DATA) return;
+      Object.keys(RATIO_META).forEach(key => {
+        const box = document.getElementById("rbox-" + key);
+        const opt = buildRatioOption(key, false);
+        if (opt.empty) {
+          if (CHARTS[key]) { CHARTS[key].dispose(); delete CHARTS[key]; }
+          box.innerHTML = `<div class="empty-msg">${opt.empty}</div>`;
+        } else {
+          if (!CHARTS[key]) {
+            box.innerHTML = "";
+            CHARTS[key] = echarts.init(box);
+          }
+          CHARTS[key].setOption(opt, true);
+          CHARTS[key].resize();
+        }
+      });
+      CROSS_RENDERED = true;
+    }
+
+    function openModal(type) {
+      if (!MACRO_DATA) return;
+      MODAL_TYPE = type;
+      if (type === "quadrant") {
+        document.getElementById("modal-title").textContent = "中金 23 檔資產「勝率 – 賠率」四象限雷達";
+        document.getElementById("modal-sub").textContent = "懸停任一氣泡查看 5Y 相對分位、12-1M 動量與戰術配置建議";
+      } else {
+        const key = type.replace("ratio:", "");
+        document.getElementById("modal-title").textContent = RATIO_META[key].title;
+        document.getElementById("modal-sub").textContent = RATIO_META[key].note + " ｜ 可拖動底部滑塊或滾輪檢視全歷史";
+      }
+      document.getElementById("chart-modal").classList.add("open");
+      setTimeout(() => renderModalChart(), 30);
+    }
+
+    function renderModalChart() {
+      const box = document.getElementById("modal-chart");
+      let opt;
+      if (MODAL_TYPE === "quadrant") {
+        const items = getFilteredCiccItems();
+        opt = items.length ? buildQuadrantOption(items, true) : { empty: "無符合條件標的" };
+      } else {
+        opt = buildRatioOption(MODAL_TYPE.replace("ratio:", ""), true);
+      }
+      if (opt.empty) {
+        if (MODAL_CHART) { MODAL_CHART.dispose(); MODAL_CHART = null; }
+        box.innerHTML = `<div class="empty-msg">${opt.empty}</div>`;
+      } else {
+        if (!MODAL_CHART) {
+          box.innerHTML = "";
+          MODAL_CHART = echarts.init(box);
+        }
+        MODAL_CHART.setOption(opt, true);
+        MODAL_CHART.resize();
+      }
+    }
+
+    function closeModal() {
+      document.getElementById("chart-modal").classList.remove("open");
+      MODAL_TYPE = null;
+      if (MODAL_CHART) { MODAL_CHART.dispose(); MODAL_CHART = null; }
+    }
+
+    // Interactions
+    document.querySelectorAll(".pill-tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        ACTIVE_TAB = btn.dataset.tab;
+        document.querySelectorAll(".pill-tab").forEach(b => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".view-panel").forEach(p => p.classList.toggle("active", p.id === "panel-" + ACTIVE_TAB));
+        setTimeout(() => {
+          if (ACTIVE_TAB === "cross") {
+            if (!CROSS_RENDERED) renderCrossRatios();
+            else Object.keys(RATIO_META).forEach(k => CHARTS[k] && CHARTS[k].resize());
+          } else if (CHARTS.quadrant) {
+            CHARTS.quadrant.resize();
+          }
+        }, 25);
+      });
+    });
+
+    document.getElementById("btn-quad-guide").addEventListener("click", e => {
+      const pop = document.getElementById("quad-guide");
+      pop.classList.toggle("open");
+      e.target.classList.toggle("active", pop.classList.contains("open"));
+    });
+    document.getElementById("btn-quad-expand").addEventListener("click", () => openModal("quadrant"));
+    document.getElementById("cicc-cat").addEventListener("change", () => MACRO_DATA && renderQuadrantAndTable());
+    document.getElementById("cicc-filter").addEventListener("change", () => MACRO_DATA && renderQuadrantAndTable());
+    document.getElementById("cicc-search").addEventListener("input", () => MACRO_DATA && renderQuadrantAndTable());
+
+    document.querySelectorAll("th.sortable").forEach(th => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.sort;
+        if (SORT_KEY === key) SORT_ASC = !SORT_ASC;
+        else { SORT_KEY = key; SORT_ASC = false; }
+        if (MACRO_DATA) renderQuadrantAndTable();
+      });
+    });
+
+    document.querySelectorAll("#range-group button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#range-group button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        CURRENT_MONTHS = Number(btn.dataset.months);
+        CROSS_RENDERED = false;
+        if (MACRO_DATA && ACTIVE_TAB === "cross") renderCrossRatios();
+      });
+    });
+
+    function applyZoom() {
+      document.documentElement.style.setProperty("--scale", ZOOM_SCALE.toFixed(2));
+      document.getElementById("zoom-reset").textContent = Math.round(ZOOM_SCALE * 100) + "%";
+      Object.values(CHARTS).forEach(c => c && c.resize());
+      if (MODAL_CHART) MODAL_CHART.resize();
+    }
+    document.getElementById("zoom-in").addEventListener("click", () => { ZOOM_SCALE = Math.min(1.35, ZOOM_SCALE + 0.08); applyZoom(); });
+    document.getElementById("zoom-out").addEventListener("click", () => { ZOOM_SCALE = Math.max(0.82, ZOOM_SCALE - 0.08); applyZoom(); });
+    document.getElementById("zoom-reset").addEventListener("click", () => { ZOOM_SCALE = 1.0; applyZoom(); });
+
+    document.getElementById("theme-toggle").addEventListener("click", () => {
+      IS_LIGHT = !IS_LIGHT;
+      document.body.classList.toggle("light", IS_LIGHT);
+      document.getElementById("theme-toggle").textContent = IS_LIGHT ? "夜間" : "日間";
+      CROSS_RENDERED = false;
+      if (MACRO_DATA) {
+        renderQuadrantAndTable();
+        if (ACTIVE_TAB === "cross") renderCrossRatios();
+        if (MODAL_TYPE) renderModalChart();
+      }
+    });
+
+    document.getElementById("modal-close").addEventListener("click", closeModal);
+    document.getElementById("chart-modal").addEventListener("click", e => {
+      if (e.target.id === "chart-modal") closeModal();
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && MODAL_TYPE) closeModal();
+    });
+    window.addEventListener("resize", () => {
+      Object.values(CHARTS).forEach(c => c && c.resize());
+      if (MODAL_CHART) MODAL_CHART.resize();
+    });
+
+    async function init() {
+      buildRatioShells();
+      try {
+        const resp = await fetch("./data/macro_data.json?t=" + Date.now());
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        MACRO_DATA = await resp.json();
+        document.getElementById("meta-updated").textContent = `更新：${MACRO_DATA.meta?.updated_utc || "--"}`;
+        renderQuadrantAndTable();
+      } catch (err) {
+        const banner = document.getElementById("status-banner");
+        banner.style.display = "block";
+        banner.textContent =
+          "尚未偵測到 docs/data/macro_data.json（首次 GitHub Actions 尚未執行完成）。請先在 Actions 頁面手動觸發一次 Update Macro Dashboard Data，等待約 3–5 分鐘變綠後重新整理。";
+        document.getElementById("meta-updated").textContent = `等待首次數據 (${err.message})`;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
