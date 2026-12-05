@@ -1,0 +1,324 @@
+{
+  "updated_utc": "2026-12-05 21:31 UTC",
+  "fred_api_key_configured": true,
+  "dxy_source": "FRED DTWEXBGS (廣義美元指數)",
+  "total_series": 51,
+  "ok_series": 51,
+  "empty_series": [],
+  "modules": {
+    "yield_curve_snapshots": 5,
+    "factset_eps_rows": 12,
+    "cnn_fgi_rows": 251,
+    "dix_rows": 2999,
+    "market_breadth_rows": 2772,
+    "cicc_items": 23
+  },
+  "series": {
+    "walcl": {
+      "status": "ok",
+      "count": 883,
+      "latest_date": "2026-12-02",
+      "latest": 6.738
+    },
+    "tga": {
+      "status": "ok",
+      "count": 883,
+      "latest_date": "2026-12-02",
+      "latest": 0.963
+    },
+    "rrp": {
+      "status": "ok",
+      "count": 3296,
+      "latest_date": "2026-12-04",
+      "latest": 0.001
+    },
+    "reserves": {
+      "status": "ok",
+      "count": 883,
+      "latest_date": "2026-12-02",
+      "latest": 2.911
+    },
+    "sofr": {
+      "status": "ok",
+      "count": 2165,
+      "latest_date": "2026-12-03",
+      "latest": 3.93
+    },
+    "m2": {
+      "status": "ok",
+      "count": 322,
+      "latest_date": "2026-10-01",
+      "latest": 23532.8
+    },
+    "vix": {
+      "status": "ok",
+      "count": 4290,
+      "latest_date": "2026-12-03",
+      "latest": 18.46
+    },
+    "epu": {
+      "status": "ok",
+      "count": 6181,
+      "latest_date": "2026-12-03",
+      "latest": 162.4
+    },
+    "dgs10": {
+      "status": "ok",
+      "count": 4232,
+      "latest_date": "2026-12-03",
+      "latest": 5.08
+    },
+    "dgs2": {
+      "status": "ok",
+      "count": 4232,
+      "latest_date": "2026-12-03",
+      "latest": 4.86
+    },
+    "dgs3mo": {
+      "status": "ok",
+      "count": 4232,
+      "latest_date": "2026-12-03",
+      "latest": 4.34
+    },
+    "t10y2y": {
+      "status": "ok",
+      "count": 4233,
+      "latest_date": "2026-12-04",
+      "latest": 0.22
+    },
+    "t10y3m": {
+      "status": "ok",
+      "count": 4233,
+      "latest_date": "2026-12-04",
+      "latest": 0.67
+    },
+    "real10y": {
+      "status": "ok",
+      "count": 4232,
+      "latest_date": "2026-12-03",
+      "latest": 2.95
+    },
+    "breakeven10y": {
+      "status": "ok",
+      "count": 4233,
+      "latest_date": "2026-12-04",
+      "latest": 2.11
+    },
+    "term_premium": {
+      "status": "ok",
+      "count": 4228,
+      "latest_date": "2026-11-27",
+      "latest": 0.87
+    },
+    "nfci": {
+      "status": "ok",
+      "count": 883,
+      "latest_date": "2026-11-27",
+      "latest": -0.41
+    },
+    "hy_oas": {
+      "status": "ok",
+      "count": 786,
+      "latest_date": "2026-12-03",
+      "latest": 3.48
+    },
+    "ig_oas": {
+      "status": "ok",
+      "count": 785,
+      "latest_date": "2026-12-03",
+      "latest": 0.93
+    },
+    "sloos": {
+      "status": "ok",
+      "count": 108,
+      "latest_date": "2026-10-01",
+      "latest": 5.1
+    },
+    "busloans": {
+      "status": "ok",
+      "count": 322,
+      "latest_date": "2026-10-01",
+      "latest": 2995.9
+    },
+    "unrate": {
+      "status": "ok",
+      "count": 322,
+      "latest_date": "2026-11-01",
+      "latest": 4.0
+    },
+    "sahm": {
+      "status": "ok",
+      "count": 322,
+      "latest_date": "2026-11-01",
+      "latest": -0.03
+    },
+    "icsa": {
+      "status": "ok",
+      "count": 883,
+      "latest_date": "2026-11-28",
+      "latest": 181.0
+    },
+    "ccsa": {
+      "status": "ok",
+      "count": 882,
+      "latest_date": "2026-11-21",
+      "latest": 1730.0
+    },
+    "payems_mom": {
+      "status": "ok",
+      "count": 262,
+      "latest_date": "2026-11-01",
+      "latest": -6.0
+    },
+    "core_capex": {
+      "status": "ok",
+      "count": 322,
+      "latest_date": "2026-10-01",
+      "latest": 89477.0
+    },
+    "psavert": {
+      "status": "ok",
+      "count": 322,
+      "latest_date": "2026-10-01",
+      "latest": 4.1
+    },
+    "cpi_yoy": {
+      "status": "ok",
+      "count": 309,
+      "latest_date": "2026-10-01",
+      "latest": 4.08
+    },
+    "core_cpi_yoy": {
+      "status": "ok",
+      "count": 309,
+      "latest_date": "2026-10-01",
+      "latest": 2.87
+    },
+    "core_pce_yoy": {
+      "status": "ok",
+      "count": 310,
+      "latest_date": "2026-10-01",
+      "latest": 3.26
+    },
+    "wages_yoy": {
+      "status": "ok",
+      "count": 237,
+      "latest_date": "2026-11-01",
+      "latest": 2.97
+    },
+    "dxy": {
+      "status": "ok",
+      "count": 4209,
+      "latest_date": "2026-11-27",
+      "latest": 123.99
+    },
+    "net_liquidity": {
+      "status": "ok",
+      "count": 883,
+      "latest_date": "2026-12-02",
+      "latest": 5.774
+    },
+    "iorb": {
+      "status": "ok",
+      "count": 3173,
+      "latest_date": "2026-12-07",
+      "latest": 3.9
+    },
+    "sofr_iorb_bps": {
+      "status": "ok",
+      "count": 2165,
+      "latest_date": "2026-12-03",
+      "latest": 3.0
+    },
+    "m2_yoy": {
+      "status": "ok",
+      "count": 310,
+      "latest_date": "2026-10-01",
+      "latest": 5.89
+    },
+    "epu_ma30": {
+      "status": "ok",
+      "count": 6172,
+      "latest_date": "2026-12-03",
+      "latest": 492.6
+    },
+    "risk_neutral_10y": {
+      "status": "ok",
+      "count": 4228,
+      "latest_date": "2026-11-27",
+      "latest": 4.07
+    },
+    "busloans_yoy": {
+      "status": "ok",
+      "count": 310,
+      "latest_date": "2026-10-01",
+      "latest": 11.27
+    },
+    "core_capex_yoy": {
+      "status": "ok",
+      "count": 310,
+      "latest_date": "2026-10-01",
+      "latest": 14.79
+    },
+    "psavert_ma12": {
+      "status": "ok",
+      "count": 319,
+      "latest_date": "2026-10-01",
+      "latest": 4.57
+    },
+    "spx": {
+      "status": "ok",
+      "count": 4257,
+      "latest_date": "2026-12-04",
+      "latest": 7297.07
+    },
+    "move": {
+      "status": "ok",
+      "count": 4172,
+      "latest_date": "2026-12-04",
+      "latest": 90.4
+    },
+    "move_ma20": {
+      "status": "ok",
+      "count": 4167,
+      "latest_date": "2026-12-04",
+      "latest": 96.0
+    },
+    "skew": {
+      "status": "ok",
+      "count": 4195,
+      "latest_date": "2026-12-04",
+      "latest": 152.2
+    },
+    "copper_gold": {
+      "status": "ok",
+      "count": 4257,
+      "latest_date": "2026-12-04",
+      "latest": 1.474
+    },
+    "copper_gold_ma50": {
+      "status": "ok",
+      "count": 4242,
+      "latest_date": "2026-12-04",
+      "latest": 1.564
+    },
+    "hyg_tlt": {
+      "status": "ok",
+      "count": 4257,
+      "latest_date": "2026-12-04",
+      "latest": 0.9483
+    },
+    "hyg_tlt_ma50": {
+      "status": "ok",
+      "count": 4242,
+      "latest_date": "2026-12-04",
+      "latest": 0.9615
+    },
+    "gold_oil": {
+      "status": "ok",
+      "count": 4255,
+      "latest_date": "2026-12-04",
+      "latest": 45.5
+    }
+  }
+}
