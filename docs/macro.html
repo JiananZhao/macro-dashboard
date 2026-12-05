@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>美国宏观经济与流动性看板</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-alt: #162033;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+      --purple: #a78bfa;
+      --scale: 1;
+    }
+    * { box-sizing: border-box; }
+    html { font-size: calc(16px * var(--scale)); }
+    body {
+      margin: 0;
+      padding: 1rem 1.25rem 2.5rem;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.5;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.9rem 1.1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 1rem;
+    }
+    .title-block h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+    .title-block .subtitle {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 0.2rem;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .btn-group {
+      display: inline-flex;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .btn-group button {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 0.42rem 0.75rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .btn-group button:hover { color: var(--text); background: rgba(56, 189, 248, 0.12); }
+    .btn-group button.active { background: var(--accent); color: #0b1120; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 0.8rem;
+      margin-bottom: 1.1rem;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .kpi-label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .kpi-value {
+      font-size: 1.55rem;
+      font-weight: 700;
+      margin: 0.25rem 0 0.2rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .badge {
+      padding: 0.12rem 0.45rem;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+    .badge-green { background: rgba(34, 197, 94, 0.18); color: #4ade80; }
+    .badge-yellow { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .badge-red { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+    .badge-blue { background: rgba(56, 189, 248, 0.18); color: #38bdf8; }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.65rem;
+    }
+    .tab-btn {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.55rem 1rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--accent); }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #0b1120;
+      border-color: var(--accent);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .chart-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(520px, 1fr));
+      gap: 1rem;
+    }
+    @media (max-width: 640px) {
+      .chart-grid { grid-template-columns: 1fr; }
+    }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.1rem 0.8rem;
+    }
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.5rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+      padding-bottom: 0.45rem;
+    }
+    .chart-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 0;
+    }
+    .chart-note {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .chart-box {
+      width: 100%;
+      height: 360px;
+    }
+    .status-banner {
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      color: #fde68a;
+      padding: 1rem 1.2rem;
+      border-radius: 10px;
+      margin-bottom: 1rem;
+      font-size: 0.95rem;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="title-block">
+      <h1>美国宏观经济与流动性看板</h1>
+      <div class="subtitle" id="meta-info">正在加载静态数据...</div>
+    </div>
+    <div class="controls">
+      <div class="btn-group" id="range-group" aria-label="时间跨度">
+        <button data-years="1">1Y</button>
+        <button data-years="3">3Y</button>
+        <button data-years="5" class="active">5Y</button>
+        <button data-years="10">10Y</button>
+        <button data-years="0">MAX</button>
+      </div>
+      <div class="btn-group" aria-label="字体缩放">
+        <button id="zoom-out" title="缩小字号">A-</button>
+        <button id="zoom-reset" title="重置字号">100%</button>
+        <button id="zoom-in" title="放大字号">A+</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="status-banner" id="status-banner"></div>
+
+  <div class="kpi-grid" id="kpi-grid"></div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="liquidity">1. 流动性与美联储</button>
+    <button class="tab-btn" data-tab="rates">2. 美债利率与期限结构</button>
+    <button class="tab-btn" data-tab="labor">3. 就业与通胀周期</button>
+    <button class="tab-btn" data-tab="credit">4. 信用风险、宽度与估值</button>
+  </div>
+
+  <!-- Tab 1: Liquidity & Fed -->
+  <section class="tab-panel active" id="tab-liquidity">
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">美联储净流动性 vs S&amp;P 500</h2>
+          <span class="chart-note">净流动性 = WALCL - TGA - ON RRP（万亿美元）</span>
+        </div>
+        <div class="chart-box" id="chart-netliq-spx"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">美联储资产负债表与抽水项拆解</h2>
+          <span class="chart-note">总资产 WALCL / 财政部账户 TGA / 隔夜逆回购 RRP（万亿美元）</span>
+        </div>
+        <div class="chart-box" id="chart-fed-components"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">政策利率与资金面（SOFR vs EFFR）</h2>
+          <span class="chart-note">隔夜担保融资利率 vs 有效联邦基金利率（%）</span>
+        </div>
+        <div class="chart-box" id="chart-policy-rates"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 2: Rates & Yield Curve -->
+  <section class="tab-panel" id="tab-rates">
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">美债收益率曲线结构对比（1M – 30Y）</h2>
+          <span class="chart-note">US Treasury 官方每日曲线：最新 vs 1M / 6M / 1Y 前</span>
+        </div>
+        <div class="chart-box" id="chart-yield-curve"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">关键期限美债收益率（10Y / 2Y / 3M）</h2>
+          <span class="chart-note">FRED 日度数据（%）</span>
+        </div>
+        <div class="chart-box" id="chart-key-yields"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">期限利差（10Y-2Y 与 10Y-3M）</h2>
+          <span class="chart-note">虚线 0% 以下为倒挂区间（%）</span>
+        </div>
+        <div class="chart-box" id="chart-spreads"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">10Y 实际利率（TIPS）与盈亏平衡通胀</h2>
+          <span class="chart-note">DFII10（实际利率） vs T10YIE（市场隐含通胀预期，%）</span>
+        </div>
+        <div class="chart-box" id="chart-real-rates"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 3: Labor & Inflation -->
+  <section class="tab-panel" id="tab-labor">
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">失业率（UNRATE）与萨姆规则（Sahm Rule）</h2>
+          <span class="chart-note">萨姆规则虚线 0.50% 为历史衰退警戒线</span>
+        </div>
+        <div class="chart-box" id="chart-unrate-sahm"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">初请与续请失业金人数（周度高频）</h2>
+          <span class="chart-note">ICSA（左轴，千人） vs CCSA（右轴，千人）</span>
+        </div>
+        <div class="chart-box" id="chart-claims"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">美国通胀趋势（CPI / Core CPI / Core PCE）</h2>
+          <span class="chart-note">同比增速 YoY%，虚线 2.0% 为美联储长期目标</span>
+        </div>
+        <div class="chart-box" id="chart-inflation"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">非农就业新增人数（月度环比）</h2>
+          <span class="chart-note">PAYEMS MoM 变化（千人）</span>
+        </div>
+        <div class="chart-box" id="chart-payrolls"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 4: Credit, Breadth & Valuation -->
+  <section class="tab-panel" id="tab-credit">
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">信用利差（高收益债 HY OAS 与投资级 IG OAS）</h2>
+          <span class="chart-note">HY OAS 虚线 5.0% 为信用压力警戒线（%）</span>
+        </div>
+        <div class="chart-box" id="chart-credit-spreads"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">芝加哥联储金融条件指数（NFCI）与 VIX</h2>
+          <span class="chart-note">NFCI > 0 表示金融条件紧于历史均值</span>
+        </div>
+        <div class="chart-box" id="chart-nfci-vix"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">S&amp;P 500 市场宽度（成分股站上 20D / 60D 均线比例）</h2>
+          <span class="chart-note">虚线 20% 超卖区 / 80% 过热区（%）</span>
+        </div>
+        <div class="chart-box" id="chart-breadth"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">S&amp;P 500 前瞻市盈率与 NTM EPS（FactSet）</h2>
+          <span class="chart-note">每周自动解析 FactSet Earnings Insight 官方报告</span>
+        </div>
+        <div class="chart-box" id="chart-eps"></div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    let MACRO_DATA = null;
+    let CURRENT_YEARS = 5;
+    let ZOOM_SCALE = 1.0;
+    const CHARTS = {};
+
+    function applyZoom() {
+      document.documentElement.style.setProperty("--scale", ZOOM_SCALE.toFixed(2));
+      document.getElementById("zoom-reset").textContent = Math.round(ZOOM_SCALE * 100) + "%";
+      Object.values(CHARTS).forEach(c => c && c.resize());
+    }
+
+    document.getElementById("zoom-in").addEventListener("click", () => {
+      ZOOM_SCALE = Math.min(1.35, ZOOM_SCALE + 0.08);
+      applyZoom();
+    });
+    document.getElementById("zoom-out").addEventListener("click", () => {
+      ZOOM_SCALE = Math.max(0.8, ZOOM_SCALE - 0.08);
+      applyZoom();
+    });
+    document.getElementById("zoom-reset").addEventListener("click", () => {
+      ZOOM_SCALE = 1.0;
+      applyZoom();
+    });
+
+    document.querySelectorAll("#range-group button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#range-group button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        CURRENT_YEARS = Number(btn.dataset.years);
+        if (MACRO_DATA) renderAllCharts();
+      });
+    });
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("tab-" + target).classList.add("active");
+        setTimeout(() => {
+          Object.values(CHARTS).forEach(c => c && c.resize());
+        }, 40);
+      });
+    });
+
+    function getChart(id) {
+      if (!CHARTS[id]) {
+        const el = document.getElementById(id);
+        if (!el) return null;
+        CHARTS[id] = echarts.init(el);
+      }
+      return CHARTS[id];
+    }
+
+    function filterByYears(dates, values, years) {
+      if (!dates || !dates.length) return { dates: [], values: [] };
+      if (!years || years <= 0) return { dates, values };
+      const last = new Date(dates[dates.length - 1]);
+      const cutoff = new Date(last);
+      cutoff.setFullYear(cutoff.getFullYear() - years);
+      const cutStr = cutoff.toISOString().slice(0, 10);
+      const outD = [];
+      const outV = [];
+      for (let i = 0; i < dates.length; i++) {
+        if (dates[i] >= cutStr) {
+          outD.push(dates[i]);
+          outV.push(values[i]);
+        }
+      }
+      return { dates: outD, values: outV };
+    }
+
+    function alignMultiSeries(namedList, years) {
+      const dateSet = new Set();
+      const maps = namedList.map(item => {
+        const filtered = filterByYears(item.dates || [], item.values || [], years);
+        const m = new Map();
+        for (let i = 0; i < filtered.dates.length; i++) {
+          dateSet.add(filtered.dates[i]);
+          m.set(filtered.dates[i], filtered.values[i]);
+        }
+        return m;
+      });
+      const dates = Array.from(dateSet).sort();
+      const aligned = maps.map(m => {
+        let last = null;
+        return dates.map(d => {
+          if (m.has(d)) last = m.get(d);
+          return last;
+        });
+      });
+      return { dates, series: aligned };
+    }
+
+    function baseOption(yAxes) {
+      return {
+        backgroundColor: "transparent",
+        tooltip: {
+          trigger: "axis",
+          backgroundColor: "#0f172a",
+          borderColor: "#475569",
+          textStyle: { color: "#f8fafc", fontSize: 14 },
+        },
+        legend: {
+          top: 4,
+          textStyle: { color: "#cbd5e1", fontSize: 13 },
+        },
+        grid: {
+          top: 44,
+          left: 56,
+          right: yAxes.length > 1 ? 58 : 24,
+          bottom: 34,
+        },
+        xAxis: {
+          type: "category",
+          axisLine: { lineStyle: { color: "#475569" } },
+          axisLabel: { color: "#94a3b8", fontSize: 13 },
+        },
+        yAxis: yAxes.map(cfg => ({
+          type: "value",
+          scale: cfg.scale !== false,
+          name: cfg.name || "",
+          nameTextStyle: { color: "#94a3b8", fontSize: 12 },
+          axisLabel: { color: "#94a3b8", fontSize: 13, formatter: cfg.fmt || "{value}" },
+          splitLine: { lineStyle: { color: "rgba(148,163,184,0.12)" } },
+        })),
+      };
+    }
+
+    function renderKPIs() {
+      const s = MACRO_DATA.series || {};
+      const b = (MACRO_DATA.market_breadth || {}).latest || {};
+      const e = (MACRO_DATA.factset_eps || {}).latest || {};
+
+      const cards = [
+        {
+          label: "美联储净流动性",
+          val: s.net_liquidity?.latest != null ? `$${s.net_liquidity.latest.toFixed(2)}T` : "N/A",
+          date: s.net_liquidity?.latest_date || "--",
+          badge: "WALCL-TGA-RRP",
+          cls: "badge-blue",
+        },
+        {
+          label: "10Y 美债收益率",
+          val: s.dgs10?.latest != null ? `${s.dgs10.latest.toFixed(2)}%` : "N/A",
+          date: s.dgs10?.latest_date || "--",
+          badge: s.t10y2y?.latest != null ? `10Y-2Y: ${s.t10y2y.latest.toFixed(2)}%` : "--",
+          cls: (s.t10y2y?.latest ?? 0) < 0 ? "badge-red" : "badge-green",
+        },
+        {
+          label: "美国失业率 / 萨姆规则",
+          val: s.unrate?.latest != null ? `${s.unrate.latest.toFixed(1)}%` : "N/A",
+          date: s.unrate?.latest_date || "--",
+          badge: s.sahm?.latest != null ? `Sahm: ${s.sahm.latest.toFixed(2)}` : "--",
+          cls: (s.sahm?.latest ?? 0) >= 0.5 ? "badge-red" : (s.sahm?.latest ?? 0) >= 0.35 ? "badge-yellow" : "badge-green",
+        },
+        {
+          label: "高收益债利差 (HY OAS)",
+          val: s.hy_oas?.latest != null ? `${s.hy_oas.latest.toFixed(2)}%` : "N/A",
+          date: s.hy_oas?.latest_date || "--",
+          badge: (s.hy_oas?.latest ?? 0) >= 5.0 ? "信用高压" : (s.hy_oas?.latest ?? 0) >= 4.0 ? "边际走阔" : "宽松平稳",
+          cls: (s.hy_oas?.latest ?? 0) >= 5.0 ? "badge-red" : (s.hy_oas?.latest ?? 0) >= 4.0 ? "badge-yellow" : "badge-green",
+        },
+        {
+          label: "S&P 500 市场宽度 (>60D)",
+          val: b.pct_above_60d != null ? `${b.pct_above_60d.toFixed(1)}%` : "N/A",
+          date: b.date || "--",
+          badge: b.pct_above_20d != null ? `>20D: ${b.pct_above_20d.toFixed(1)}%` : "--",
+          cls: (b.pct_above_60d ?? 50) <= 25 ? "badge-red" : (b.pct_above_60d ?? 50) >= 75 ? "badge-yellow" : "badge-blue",
+        },
+        {
+          label: "S&P 500 前瞻 P/E",
+          val: e.forward_pe != null ? `${e.forward_pe.toFixed(1)}x` : "N/A",
+          date: e.date || "--",
+          badge: e.ntm_eps != null ? `NTM EPS: $${e.ntm_eps.toFixed(1)}` : "FactSet",
+          cls: "badge-blue",
+        },
+      ];
+
+      document.getElementById("kpi-grid").innerHTML = cards.map(c => `
+        <div class="kpi-card">
+          <div class="kpi-label">${c.label}</div>
+          <div class="kpi-value">${c.val}</div>
+          <div class="kpi-meta">
+            <span>${c.date}</span>
+            <span class="badge ${c.cls}">${c.badge}</span>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderAllCharts() {
+      const s = MACRO_DATA.series || {};
+
+      // 1. Net Liquidity vs SPX
+      {
+        const c = getChart("chart-netliq-spx");
+        const a = alignMultiSeries([s.net_liquidity || {}, s.spx || {}], CURRENT_YEARS);
+        const opt = baseOption([{ name: "万亿美元" }, { name: "SPX点位" }]);
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          { name: "净流动性 ($T)", type: "line", yAxisIndex: 0, showSymbol: false, lineStyle: { width: 2.5, color: "#38bdf8" }, data: a.series[0] },
+          { name: "S&P 500", type: "line", yAxisIndex: 1, showSymbol: false, lineStyle: { width: 2, color: "#f59e0b" }, data: a.series[1] },
+        ];
+        c.setOption(opt, true);
+      }
+
+      // 2. Fed Components
+      {
+        const c = getChart("chart-fed-components");
+        const a = alignMultiSeries([s.walcl || {}, s.tga || {}, s.rrp || {}], CURRENT_YEARS);
+        const opt = baseOption([{ name: "WALCL ($T)" }, { name: "TGA/RRP ($T)" }]);
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          { name: "美联储总资产 WALCL", type: "line", yAxisIndex: 0, showSymbol: false, lineStyle: { width: 2.5, color: "#38bdf8" }, data: a.series[0] },
+          { name: "财政部账户 TGA", type: "line", yAxisIndex: 1, showSymbol: false, lineStyle: { width: 2, color: "#f59e0b" }, data: a.series[1] },
+          { name: "隔夜逆回购 RRP", type: "line", yAxisIndex: 1, showSymbol: false, lineStyle: { width: 2, color: "#a78bfa" }, data: a.series[2] },
+        ];
+        c.setOption(opt, true);
+      }
+
+      // 3. SOFR vs EFFR
+      {
+        const c = getChart("chart-policy-rates");
+        const a = alignMultiSeries([s.sofr || {}, s.effr || {}], CURRENT_YEARS);
+        const opt = baseOption([{ name: "%", fmt: "{value}%" }]);
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          { name: "SOFR", type: "line", showSymbol: false, lineStyle: { width: 2.2, color: "#38bdf8" }, data: a.series[0] },
+          { name: "EFFR", type: "line", showSymbol: false, lineStyle: { width: 2, color: "#22c55e" }, data: a.series[1] },
+        ];
+        c.setOption(opt, true);
+      }
+
+      // 4. US Treasury Yield Curve Snapshots
+      {
+        const c = getChart("chart-yield-curve");
+        const yc = MACRO_DATA.yield_curve || { tenors: [], snapshots: [] };
+        const colors = ["#38bdf8", "#f59e0b", "#a78bfa", "#64748b"];
+        const opt = baseOption([{ name: "收益率 %", fmt: "{value}%" }]);
+        opt.xAxis.data = yc.tenors || [];
+        opt.series = (yc.snapshots || []).map((snap, idx) => ({
+          name: `${snap.label} (${snap.date})`,
+          type: "line",
+          smooth: true,
+          symbolSize: idx === 0 ? 7 : 5,
+          lineStyle: { width: idx === 0 ? 3 : 2, type: idx === 0 ? "solid" : "dashed", color: colors[idx % colors.length] },
+          itemStyle: { color: colors[idx % colors.length] },
+          data: snap.values,
+        }));
+        c.setOption(opt, true);
+      }
+
+      // 5. Key Yields
+      {
+        const c = getChart("chart-key-yields");
+        const a = alignMultiSeries([s.dgs10 || {}, s.dgs2 || {}, s.dgs3mo || {}], CURRENT_YEARS);
+        const opt = baseOption([{ name: "%", fmt: "{value}%" }]);
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          { name: "10Y", type: "line", showSymbol: false, lineStyle: { width: 2.4, color: "#38bdf8" }, data: a.series[0] },
+          { name: "2Y", type: "line", showSymbol: false, lineStyle: { width: 2, color: "#f59e0b" }, data: a.series[1] },
+          { name: "3M", type: "line", showSymbol: false, lineStyle: { width: 1.8, color: "#a78bfa" }, data: a.series[2] },
+        ];
+        c.setOption(opt, true);
+      }
+
+      // 6. Spreads
+      {
+        const c = getChart("chart-spreads");
+        const a = alignMultiSeries([s.t10y2y || {}, s.t10y3m || {}], CURRENT_YEARS);
+        const opt = baseOption([{ name: "%", fmt: "{value}%" }]);
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          {
+            name: "10Y - 2Y",
+            type: "line",
+            showSymbol: false,
+            lineStyle: { width: 2.4, color: "#38bdf8" },
+            markLine: { silent: true, symbol: "none", lineStyle: { color: "#ef4444", type: "dashed" }, data: [{ yAxis: 0 }] },
+            data: a.series[0],
+          },
+          { name: "10Y - 3M", type: "line", showSymbol: false, lineStyle: { width: 2, color: "#f59e0b" }, data: a.series[1] },
+        ];
+        c.setOption(opt, true);
+      }
+
+      // 7. Real Yield vs Breakeven
+      {
+        const c = getChart("chart-real-rates");
+        const a = alignMultiSeries([s.real10y || {}, s.breakeven10y || {}], CURRENT_YEARS);
+        const opt = baseOption([{ name: "%", fmt: "{value}%" }]);
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          { name: "10Y TIPS 实际利率", type: "line", showSymbol: false, lineStyle: { width: 2.4, color: "#22c55e" }, data: a.series[0] },
+          { name: "10Y 盈亏平衡通胀", type: "line", showSymbol: false, lineStyle: { width: 2, color: "#f59e0b" }, data: a.series[1] },
+        ];
+        c.setOption(opt, true);
+      }
+
+      // 8. UNRATE & Sahm
+      {
+        const c = getChart("chart-unrate-sahm");
+        const a = alignMultiSeries([s.unrate || {}, s.sahm || {}], CURRENT_YEARS);
+        const opt = baseOption([{ name: "失业率 %" }, { name: "Sahm (pp)" }]);
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          { name: "失业率 UNRATE (%)", type: "line", yAxisIndex: 0, showSymbol: false, lineStyle: { width: 2.5, color: "#38bdf8" }, data: a.series[0] },
+          {
+            name: "萨姆规则指标",
+            type: "line",
+            yAxisIndex: 1,
+            showSymbol: false,
+            lineStyle: { width: 2.2, color: "#ef4444" },
+            markLine: { silent: true, symbol: "none", lineStyle: { color: "#ef4444", type: "dashed" }, data: [{ yAxis: 0.5, name: "衰退阈值 0.50" }] },
+            data: a.series[1],
+          },
+        ];
+        c.setOption(opt, true);
+      }
+
+      // 9. Jobless Claims
+      {
+        const c = getChart("chart-claims");
+        const a = alignMultiSeries([s.icsa || {}, s.ccsa || {}], CURRENT_YEARS);
+        const opt = baseOption([{ name: "初请 (千人)" }, { name: "续请 (千人)" }]);
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          { name: "初请失业金 ICSA", type: "line", yAxisIndex: 0, showSymbol: false, lineStyle: { width: 2.2, color: "#38bdf8" }, data: a.series[0] },
+          { name: "续请失业金 CCSA", type: "line", yAxisIndex: 1, showSymbol: false, lineStyle: { width: 2, color: "#f59e0b" }, data: a.series[1] },
+        ];
+        c.setOption(opt, true);
+      }
+
+      // 10. Inflation
+      {
+        const c = getChart("chart-inflation");
+        const a = alignMultiSeries([s.cpi_yoy || {}, s.core_cpi_yoy || {}, s.core_pce_yoy || {}], CURRENT_YEARS);
+        const opt = baseOption([{ name: "YoY %", fmt: "{value}%" }]);
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          {
+            name: "Headline CPI YoY",
+            type: "line",
+            showSymbol: false,
+            lineStyle: { width: 2.2, color: "#38bdf8" },
+            markLine: { silent: true, symbol: "none", lineStyle: { color: "#22c55e", type: "dashed" }, data: [{ yAxis: 2.0 }] },
+            data: a.series[0],
+          },
+          { name: "Core CPI YoY", type: "line", showSymbol: false, lineStyle: { width: 2.2, color: "#f59e0b" }, data: a.series[1] },
+          { name: "Core PCE YoY", type: "line", showSymbol: false, lineStyle: { width: 2.4, color: "#ef4444" }, data: a.series[2] },
+        ];
+        c.setOption(opt, true);
+      }
+
+      // 11. Nonfarm Payrolls MoM
+      {
+        const c = getChart("chart-payrolls");
+        const f = filterByYears(s.payems_mom?.dates || [], s.payems_mom?.values || [], CURRENT_YEARS);
+        const opt = baseOption([{ name: "千人" }]);
+        opt.xAxis.data = f.dates;
+        opt.series = [{
+          name: "非农新增 (千人)",
+          type: "bar",
+          data: f.values.map(v => ({ value: v, itemStyle: { color: (v ?? 0) >= 0 ? "#38bdf8" : "#ef4444" } })),
+        }];
+        c.setOption(opt, true);
+      }
+
+      // 12. Credit Spreads
+      {
+        const c = getChart("chart-credit-spreads");
+        const a = alignMultiSeries([s.hy_oas || {}, s.ig_oas || {}], CURRENT_YEARS);
+        const opt = baseOption([{ name: "%", fmt: "{value}%" }]);
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          {
+            name: "高收益债 HY OAS",
+            type: "line",
+            showSymbol: false,
+            lineStyle: { width: 2.4, color: "#ef4444" },
+            markLine: { silent: true, symbol: "none", lineStyle: { color: "#f59e0b", type: "dashed" }, data: [{ yAxis: 5.0 }] },
+            data: a.series[0],
+          },
+          { name: "投资级 IG OAS", type: "line", showSymbol: false, lineStyle: { width: 2, color: "#38bdf8" }, data: a.series[1] },
+        ];
+        c.setOption(opt, true);
+      }
+
+      // 13. NFCI & VIX
+      {
+        const c = getChart("chart-nfci-vix");
+        const a = alignMultiSeries([s.nfci || {}, s.vix || {}], CURRENT_YEARS);
+        const opt = baseOption([{ name: "NFCI" }, { name: "VIX" }]);
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          {
+            name: "金融条件 NFCI",
+            type: "line",
+            yAxisIndex: 0,
+            showSymbol: false,
+            lineStyle: { width: 2.4, color: "#a78bfa" },
+            markLine: { silent: true, symbol: "none", lineStyle: { color: "#94a3b8", type: "dashed" }, data: [{ yAxis: 0 }] },
+            data: a.series[0],
+          },
+          { name: "VIX 恐慌指数", type: "line", yAxisIndex: 1, showSymbol: false, lineStyle: { width: 1.8, color: "#f59e0b" }, data: a.series[1] },
+        ];
+        c.setOption(opt, true);
+      }
+
+      // 14. S&P 500 Market Breadth
+      {
+        const c = getChart("chart-breadth");
+        const mb = MACRO_DATA.market_breadth || {};
+        const f20 = filterByYears(mb.dates || [], mb.pct_above_20d || [], CURRENT_YEARS);
+        const f60 = filterByYears(mb.dates || [], mb.pct_above_60d || [], CURRENT_YEARS);
+        const opt = baseOption([{ name: "%", fmt: "{value}%", scale: false }]);
+        opt.yAxis[0].min = 0;
+        opt.yAxis[0].max = 100;
+        opt.xAxis.data = f20.dates;
+        opt.series = [
+          {
+            name: "站上 20D 均线 (%)",
+            type: "line",
+            showSymbol: false,
+            lineStyle: { width: 2, color: "#38bdf8" },
+            markLine: {
+              silent: true,
+              symbol: "none",
+              lineStyle: { color: "#94a3b8", type: "dashed" },
+              data: [{ yAxis: 20 }, { yAxis: 80 }],
+            },
+            data: f20.values,
+          },
+          { name: "站上 60D 均线 (%)", type: "line", showSymbol: false, lineStyle: { width: 2.4, color: "#22c55e" }, data: f60.values },
+        ];
+        c.setOption(opt, true);
+      }
+
+      // 15. FactSet Forward P/E & NTM EPS
+      {
+        const c = getChart("chart-eps");
+        const fe = MACRO_DATA.factset_eps || {};
+        const opt = baseOption([{ name: "Forward P/E (x)" }, { name: "NTM EPS ($)" }]);
+        opt.xAxis.data = fe.dates || [];
+        opt.series = [
+          { name: "Forward P/E (x)", type: "line", yAxisIndex: 0, symbolSize: 6, lineStyle: { width: 2.4, color: "#f59e0b" }, data: fe.forward_pe || [] },
+          { name: "NTM EPS ($)", type: "line", yAxisIndex: 1, symbolSize: 6, lineStyle: { width: 2.4, color: "#22c55e" }, data: fe.ntm_eps || [] },
+        ];
+        c.setOption(opt, true);
+      }
+    }
+
+    async function init() {
+      try {
+        const resp = await fetch("./data/macro_data.json?t=" + Date.now());
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        MACRO_DATA = await resp.json();
+        document.getElementById("meta-info").textContent =
+          `数据更新：${MACRO_DATA.meta?.updated_utc || "未知"} ｜ 数据源：${MACRO_DATA.meta?.source_summary || ""}`;
+        renderKPIs();
+        renderAllCharts();
+      } catch (err) {
+        const banner = document.getElementById("status-banner");
+        banner.style.display = "block";
+        banner.textContent = "尚未检测到 docs/data/macro_data.json（或首次 GitHub Actions 尚未运行完成）。请先在 GitHub 仓库的 Actions 页面手动触发一次 Update Macro Dashboard Data 工作流，等待约 1–2 分钟后刷新本页。";
+        document.getElementById("meta-info").textContent = "等待首次数据生成 (" + err.message + ")";
+      }
+    }
+
+    window.addEventListener("resize", () => {
+      Object.values(CHARTS).forEach(c => c && c.resize());
+    });
+
+    init();
+  </script>
+</body>
+</html>
