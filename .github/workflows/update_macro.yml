@@ -27,6 +27,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Syntax check pipeline script
+        run: |
+          python -m py_compile scripts/fetch_macro_data.py
+
       - name: Run macro data pipeline
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
