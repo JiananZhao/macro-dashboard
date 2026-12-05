@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" style="background:#0b1120;">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark light" />
   <title>大類資產與板塊輪動配置看板</title>
-  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
   <style>
     :root {
       --bg: #0b1120;
@@ -21,7 +21,7 @@
       --purple: #a78bfa;
       --scale: 1;
     }
-    body.light {
+    html.light, body.light {
       --bg: #f8fafc;
       --sidebar-bg: #ffffff;
       --surface: #ffffff;
@@ -30,9 +30,13 @@
       --text: #0f172a;
       --muted: #475569;
       --accent: #2563eb;
+      background: #f8fafc !important;
     }
     * { box-sizing: border-box; }
-    html { font-size: calc(16px * var(--scale)); }
+    html {
+      font-size: calc(16px * var(--scale));
+      background: var(--bg);
+    }
     body {
       margin: 0;
       background: var(--bg);
@@ -105,17 +109,6 @@
       cursor: pointer;
     }
     .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
-    .nav-link-btn {
-      text-decoration: none;
-      color: var(--accent);
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      border-radius: 7px;
-      padding: 0.32rem 0.65rem;
-      font-size: 0.82rem;
-      font-weight: 700;
-    }
-    .nav-link-btn:hover { background: var(--accent); color: #ffffff; }
 
     .container {
       max-width: 1580px;
@@ -280,7 +273,7 @@
       .chart-grid-2x2 { grid-template-columns: 1fr; }
     }
     .chart-grid-2x2 .chart-card { margin-bottom: 0; }
-    .ratio-box { width: 100%; height: 330px; }
+    .ratio-box { width: 100%; height: 335px; }
     .empty-msg {
       display: flex;
       align-items: center;
@@ -364,11 +357,24 @@
     .modal-sub { font-size: 0.82rem; color: var(--muted); margin-top: 0.15rem; }
     .modal-chart { flex: 1 1 auto; width: 100%; min-height: 360px; }
   </style>
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem("macro_theme") === "light") {
+          document.documentElement.classList.add("light");
+        }
+        const savedScale = parseFloat(localStorage.getItem("macro_scale") || "1");
+        if (Number.isFinite(savedScale) && savedScale >= 0.8 && savedScale <= 1.4) {
+          document.documentElement.style.setProperty("--scale", savedScale.toFixed(2));
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
 </head>
-<body>
+<body style="background:var(--bg);">
   <header class="topbar">
     <div class="topbar-left">
-      <a class="nav-link-btn" href="./macro.html">← 美國宏觀看板</a>
       <span class="brand">大類資產與板塊輪動配置看板</span>
       <span class="updated-pill" id="meta-updated">載入中...</span>
     </div>
@@ -509,7 +515,7 @@
     let ACTIVE_TAB = "quadrant";
     let CURRENT_MONTHS = 60;
     let ZOOM_SCALE = 1.0;
-    let IS_LIGHT = false;
+    let IS_LIGHT = document.documentElement.classList.contains("light");
     let SORT_KEY = "composite_score";
     let SORT_ASC = false;
     let MODAL_CHART = null;
@@ -688,8 +694,8 @@
             `;
           },
         },
-        legend: { top: 4, textStyle: { color: p.text, fontSize: 13 } },
-        grid: { top: 46, left: 60, right: 26, bottom: 48 },
+        legend: { top: 0, textStyle: { color: p.text, fontSize: 13 } },
+        grid: { top: 52, left: 60, right: 26, bottom: 48 },
         xAxis: {
           type: "value",
           name: "賠率評分（越向右越低估／安全邊際越高）",
@@ -734,6 +740,7 @@
     }
 
     function renderQuadrantAndTable() {
+      if (typeof echarts === "undefined") return;
       const q = MACRO_DATA?.cicc_quadrant || { as_of: null, items: [] };
       const all = q.items || [];
       if (!all.length) {
@@ -827,10 +834,18 @@
           borderColor: p.tooltipBorder,
           textStyle: { color: p.tooltipText, fontSize: 13 },
         },
-        legend: { top: 2, textStyle: { color: p.text, fontSize: 13 } },
-        grid: { top: 40, left: 56, right: 24, bottom: isModal ? 70 : 30 },
+        legend: { top: 0, type: "scroll", itemGap: 10, textStyle: { color: p.text, fontSize: 12.5 } },
+        grid: { top: 56, left: 56, right: 24, bottom: isModal ? 70 : 28 },
         xAxis: { type: "category", axisLine: { lineStyle: { color: p.axisLine } }, axisLabel: { color: p.muted, fontSize: 12 } },
-        yAxis: { type: "value", scale: true, name: yName, nameTextStyle: { color: p.muted, fontSize: 12 }, axisLabel: { color: p.muted, fontSize: 12 }, splitLine: { lineStyle: { color: p.splitLine } } },
+        yAxis: {
+          type: "value",
+          scale: true,
+          name: yName,
+          nameGap: 12,
+          nameTextStyle: { color: p.muted, fontSize: 11.5 },
+          axisLabel: { color: p.muted, fontSize: 12 },
+          splitLine: { lineStyle: { color: p.splitLine } },
+        },
         ...(isModal ? {
           dataZoom: [
             { type: "inside", start: 0, end: 100 },
@@ -936,7 +951,7 @@
     }
 
     function renderCrossRatios() {
-      if (!MACRO_DATA) return;
+      if (!MACRO_DATA || typeof echarts === "undefined") return;
       Object.keys(RATIO_META).forEach(key => {
         const box = document.getElementById("rbox-" + key);
         const opt = buildRatioOption(key, false);
@@ -971,6 +986,7 @@
     }
 
     function renderModalChart() {
+      if (typeof echarts === "undefined") return;
       const box = document.getElementById("modal-chart");
       let opt;
       if (MODAL_TYPE === "quadrant") {
@@ -996,6 +1012,79 @@
       document.getElementById("chart-modal").classList.remove("open");
       MODAL_TYPE = null;
       if (MODAL_CHART) { MODAL_CHART.dispose(); MODAL_CHART = null; }
+    }
+
+    function applyThemeUI() {
+      document.documentElement.classList.toggle("light", IS_LIGHT);
+      document.body.classList.toggle("light", IS_LIGHT);
+      document.getElementById("theme-toggle").textContent = IS_LIGHT ? "夜間" : "日間";
+    }
+
+    function applyZoom() {
+      document.documentElement.style.setProperty("--scale", ZOOM_SCALE.toFixed(2));
+      document.getElementById("zoom-reset").textContent = Math.round(ZOOM_SCALE * 100) + "%";
+      try { localStorage.setItem("macro_scale", ZOOM_SCALE.toFixed(2)); } catch (_) {}
+      Object.values(CHARTS).forEach(c => c && c.resize());
+      if (MODAL_CHART) MODAL_CHART.resize();
+    }
+
+    function applyDataToUI() {
+      document.getElementById("meta-updated").textContent = `更新：${MACRO_DATA.meta?.updated_utc || "--"}`;
+      CROSS_RENDERED = false;
+      renderQuadrantAndTable();
+      if (ACTIVE_TAB === "cross") renderCrossRatios();
+      if (MODAL_TYPE) renderModalChart();
+    }
+
+    async function loadMacroDataFast() {
+      const CACHE_NAME = "macro-dashboard-data-v2";
+      let cache = null;
+      let cachedData = null;
+
+      try {
+        if ("caches" in window) {
+          cache = await caches.open(CACHE_NAME);
+          const hit = await cache.match("./data/macro_data.json");
+          if (hit) cachedData = await hit.json();
+        }
+      } catch (_) {}
+
+      if (cachedData) {
+        (async () => {
+          try {
+            const hResp = await fetch("./data/health.json?t=" + Date.now(), { cache: "no-store" });
+            if (!hResp.ok) return;
+            const health = await hResp.json();
+            if (health.updated_utc && health.updated_utc !== cachedData.meta?.updated_utc) {
+              const dResp = await fetch("./data/macro_data.json?v=" + encodeURIComponent(health.updated_utc));
+              if (dResp.ok) {
+                if (cache) {
+                  try { await cache.put("./data/macro_data.json", dResp.clone()); } catch (_) {}
+                }
+                MACRO_DATA = await dResp.json();
+                applyDataToUI();
+              }
+            }
+          } catch (_) {}
+        })();
+        return cachedData;
+      }
+
+      let ver = "latest";
+      try {
+        const hResp = await fetch("./data/health.json?t=" + Date.now(), { cache: "no-store" });
+        if (hResp.ok) {
+          const health = await hResp.json();
+          if (health.updated_utc) ver = health.updated_utc;
+        }
+      } catch (_) {}
+
+      const resp = await fetch("./data/macro_data.json?v=" + encodeURIComponent(ver));
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      if (cache) {
+        try { await cache.put("./data/macro_data.json", resp.clone()); } catch (_) {}
+      }
+      return await resp.json();
     }
 
     // Interactions
@@ -1044,20 +1133,14 @@
       });
     });
 
-    function applyZoom() {
-      document.documentElement.style.setProperty("--scale", ZOOM_SCALE.toFixed(2));
-      document.getElementById("zoom-reset").textContent = Math.round(ZOOM_SCALE * 100) + "%";
-      Object.values(CHARTS).forEach(c => c && c.resize());
-      if (MODAL_CHART) MODAL_CHART.resize();
-    }
     document.getElementById("zoom-in").addEventListener("click", () => { ZOOM_SCALE = Math.min(1.35, ZOOM_SCALE + 0.08); applyZoom(); });
     document.getElementById("zoom-out").addEventListener("click", () => { ZOOM_SCALE = Math.max(0.82, ZOOM_SCALE - 0.08); applyZoom(); });
     document.getElementById("zoom-reset").addEventListener("click", () => { ZOOM_SCALE = 1.0; applyZoom(); });
 
     document.getElementById("theme-toggle").addEventListener("click", () => {
       IS_LIGHT = !IS_LIGHT;
-      document.body.classList.toggle("light", IS_LIGHT);
-      document.getElementById("theme-toggle").textContent = IS_LIGHT ? "夜間" : "日間";
+      try { localStorage.setItem("macro_theme", IS_LIGHT ? "light" : "dark"); } catch (_) {}
+      applyThemeUI();
       CROSS_RENDERED = false;
       if (MACRO_DATA) {
         renderQuadrantAndTable();
@@ -1079,13 +1162,18 @@
     });
 
     async function init() {
+      try {
+        const savedScale = parseFloat(localStorage.getItem("macro_scale") || "1");
+        if (Number.isFinite(savedScale) && savedScale >= 0.8 && savedScale <= 1.4) {
+          ZOOM_SCALE = savedScale;
+          document.getElementById("zoom-reset").textContent = Math.round(ZOOM_SCALE * 100) + "%";
+        }
+      } catch (_) {}
+      applyThemeUI();
       buildRatioShells();
       try {
-        const resp = await fetch("./data/macro_data.json?t=" + Date.now());
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        MACRO_DATA = await resp.json();
-        document.getElementById("meta-updated").textContent = `更新：${MACRO_DATA.meta?.updated_utc || "--"}`;
-        renderQuadrantAndTable();
+        MACRO_DATA = await loadMacroDataFast();
+        applyDataToUI();
       } catch (err) {
         const banner = document.getElementById("status-banner");
         banner.style.display = "block";
@@ -1095,7 +1183,7 @@
       }
     }
 
-    init();
+    window.addEventListener("DOMContentLoaded", init);
   </script>
 </body>
 </html>

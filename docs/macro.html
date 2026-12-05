@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" style="background:#0b1120;">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark light" />
   <title>美國宏觀經濟與流動性看板</title>
-  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
   <style>
     :root {
       --bg: #0b1120;
@@ -22,7 +22,7 @@
       --scale: 1;
       --sidebar-w: 224px;
     }
-    body.light {
+    html.light, body.light {
       --bg: #f8fafc;
       --sidebar-bg: #ffffff;
       --surface: #ffffff;
@@ -31,9 +31,13 @@
       --text: #0f172a;
       --muted: #475569;
       --accent: #2563eb;
+      background: #f8fafc !important;
     }
     * { box-sizing: border-box; }
-    html { font-size: calc(16px * var(--scale)); }
+    html {
+      font-size: calc(16px * var(--scale));
+      background: var(--bg);
+    }
     body {
       margin: 0;
       background: var(--bg);
@@ -118,18 +122,6 @@
     }
     .btn-group button:hover { color: var(--text); background: rgba(56, 189, 248, 0.14); }
     .btn-group button.active { background: var(--accent); color: #ffffff; }
-    .nav-link-btn {
-      text-decoration: none;
-      color: var(--accent);
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      border-radius: 7px;
-      padding: 0.32rem 0.65rem;
-      font-size: 0.82rem;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-    .nav-link-btn:hover { background: var(--accent); color: #ffffff; }
 
     /* App Shell */
     .shell {
@@ -268,7 +260,7 @@
       gap: 0.7rem;
       margin-bottom: 0.95rem;
     }
-    @media (max-width: 1280px) {
+    @media (max-width: 1360px) {
       .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     @media (max-width: 720px) {
@@ -278,18 +270,40 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 11px;
-      padding: 0.75rem 0.88rem;
+      padding: 0.75rem 0.85rem;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       cursor: pointer;
       transition: border-color 0.15s, transform 0.12s;
+      min-width: 0;
     }
     .kpi-card:hover { border-color: var(--accent); transform: translateY(-1px); }
-    .kpi-label { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
-    .kpi-value { font-size: 1.38rem; font-weight: 700; margin: 0.2rem 0; font-variant-numeric: tabular-nums; }
-    .kpi-meta { display: flex; justify-content: space-between; align-items: center; gap: 0.3rem; font-size: 0.75rem; color: var(--muted); }
-    .badge { padding: 0.1rem 0.44rem; border-radius: 999px; font-size: 0.73rem; font-weight: 700; white-space: nowrap; }
+    .kpi-label { font-size: 0.8rem; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kpi-value { font-size: 1.38rem; font-weight: 700; margin: 0.2rem 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .kpi-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.74rem;
+      color: var(--muted);
+      min-width: 0;
+    }
+    .kpi-date {
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .badge {
+      padding: 0.1rem 0.42rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .badge-green { background: rgba(34, 197, 94, 0.18); color: #22c55e; }
     .badge-yellow { background: rgba(245, 158, 11, 0.20); color: #f59e0b; }
     .badge-red { background: rgba(239, 68, 68, 0.20); color: #ef4444; }
@@ -395,7 +409,7 @@
 
     .chart-box {
       width: 100%;
-      height: 315px;
+      height: 325px;
     }
     .empty-msg {
       display: flex;
@@ -494,8 +508,22 @@
       }
     }
   </style>
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem("macro_theme") === "light") {
+          document.documentElement.classList.add("light");
+        }
+        const savedScale = parseFloat(localStorage.getItem("macro_scale") || "1");
+        if (Number.isFinite(savedScale) && savedScale >= 0.8 && savedScale <= 1.4) {
+          document.documentElement.style.setProperty("--scale", savedScale.toFixed(2));
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
 </head>
-<body>
+<body style="background:var(--bg);">
   <!-- Slim Sticky Top Bar -->
   <header class="topbar">
     <div class="topbar-left">
@@ -520,7 +548,6 @@
         <button id="zoom-in" title="放大字號">A+</button>
       </div>
       <button class="icon-btn" id="theme-toggle">日間</button>
-      <a class="nav-link-btn" href="./allocation.html">大類資產與板塊配置 →</a>
     </div>
   </header>
 
@@ -708,9 +735,9 @@
     let CURRENT_MONTHS = 60;
     let ACTIVE_VIEW = "overview";
     let ZOOM_SCALE = 1.0;
-    let IS_LIGHT = false;
+    let IS_LIGHT = document.documentElement.classList.contains("light");
     let ACTIVE_EPS = 288.0;
-    let BANK_MODE = "sloos"; // "sloos" | "busloans"
+    let BANK_MODE = "sloos";
     let MODAL_CHART = null;
     let MODAL_KEY = null;
 
@@ -1068,16 +1095,17 @@
           textStyle: { color: p.tooltipText, fontSize: isModal ? 14 : 13 },
         },
         legend: {
-          top: 2,
+          top: 0,
           type: "scroll",
-          textStyle: { color: p.text, fontSize: isModal ? 14 : 12.5 },
+          itemGap: 10,
+          textStyle: { color: p.text, fontSize: isModal ? 13.5 : 12 },
           pageTextStyle: { color: p.muted },
         },
         grid: {
-          top: 40,
+          top: 58,
           left: 56,
           right: yAxes.length > 1 ? 58 : 22,
-          bottom: isModal ? 70 : 30,
+          bottom: isModal ? 70 : 28,
         },
         xAxis: {
           type: "category",
@@ -1090,7 +1118,8 @@
           min: cfg.min,
           max: cfg.max,
           name: cfg.name || "",
-          nameTextStyle: { color: p.muted, fontSize: 12 },
+          nameGap: 12,
+          nameTextStyle: { color: p.muted, fontSize: 11.5 },
           axisLabel: { color: p.muted, fontSize: isModal ? 13 : 12, formatter: cfg.fmt || "{value}" },
           splitLine: { lineStyle: { color: p.splitLine } },
         })),
@@ -1112,6 +1141,13 @@
       return opt;
     }
 
+    function shortCurveLabel(label, dateStr) {
+      const map = { "最新": "最新", "1个月前": "1M前", "3个月前": "3M前", "6个月前": "6M前", "年初至今": "年初" };
+      const shortL = map[label] || label;
+      const md = dateStr && dateStr.length >= 10 ? dateStr.slice(5) : (dateStr || "");
+      return `${shortL}(${md})`;
+    }
+
     function buildChartOption(builderName, isModal = false) {
       const s = MACRO_DATA.series || {};
       const m = isModal ? 0 : CURRENT_MONTHS;
@@ -1123,7 +1159,7 @@
         const opt = baseOption([{ name: "收益率 %", fmt: "{value}%" }], false);
         opt.xAxis.data = yc.tenors;
         opt.series = yc.snapshots.map((snap, idx) => ({
-          name: `${snap.label} (${snap.date})`,
+          name: isModal ? `${snap.label} (${snap.date})` : shortCurveLabel(snap.label, snap.date),
           type: "line",
           smooth: true,
           symbolSize: idx === 0 ? 7 : 5,
@@ -1563,7 +1599,7 @@
       if (builderName === "cnn_fgi") {
         const fgi = MACRO_DATA.cnn_fgi || {};
         const f = filterByMonths(fgi.dates, fgi.values, m);
-        if (!f.dates.length) return { empty: "CNN 介面本次未回傳數據（雲端 IP 限流時將自動略過，下次成功抓取後會持久緩存）" };
+        if (!f.dates.length) return { empty: "CNN 介面本次未回傳數據（雲端 IP 限流時將自動略過）" };
         const opt = baseOption([{ name: "Score", min: 0, max: 100, scale: false }], isModal);
         opt.xAxis.data = f.dates;
         opt.series = [{
@@ -1730,7 +1766,7 @@
     }
 
     function renderCard(key) {
-      if (!MACRO_DATA) return;
+      if (!MACRO_DATA || typeof echarts === "undefined") return;
       const meta = CARD_META[key];
       if (!meta) return;
       const box = document.getElementById("box-" + key);
@@ -1884,7 +1920,7 @@
           <div class="kpi-label">${c.label}</div>
           <div class="kpi-value">${c.val}</div>
           <div class="kpi-meta">
-            <span>${c.date}</span>
+            <span class="kpi-date">${c.date}</span>
             <span class="badge ${c.cls}">${c.badge}</span>
           </div>
         </div>
@@ -1923,7 +1959,7 @@
 
     function renderModalChart() {
       const meta = CARD_META[MODAL_KEY];
-      if (!meta) return;
+      if (!meta || typeof echarts === "undefined") return;
       const box = document.getElementById("modal-chart");
       const opt = buildChartOption(meta.builder, true);
       if (opt.empty) {
@@ -1946,6 +1982,90 @@
         MODAL_CHART.dispose();
         MODAL_CHART = null;
       }
+    }
+
+    function applyThemeUI() {
+      document.documentElement.classList.toggle("light", IS_LIGHT);
+      document.body.classList.toggle("light", IS_LIGHT);
+      document.getElementById("theme-toggle").textContent = IS_LIGHT ? "夜間" : "日間";
+    }
+
+    function applyZoom() {
+      document.documentElement.style.setProperty("--scale", ZOOM_SCALE.toFixed(2));
+      document.getElementById("zoom-reset").textContent = Math.round(ZOOM_SCALE * 100) + "%";
+      try { localStorage.setItem("macro_scale", ZOOM_SCALE.toFixed(2)); } catch (_) {}
+      Object.values(CHARTS).forEach(c => c && c.resize());
+      if (MODAL_CHART) MODAL_CHART.resize();
+    }
+
+    function applyDataToUI(forceRerender = false) {
+      const latestEps = MACRO_DATA.factset_eps?.latest?.ntm_eps;
+      if (latestEps && Number.isFinite(latestEps)) {
+        ACTIVE_EPS = latestEps;
+        const epsEl = document.getElementById("erp-eps-input");
+        if (epsEl) epsEl.value = latestEps.toFixed(1);
+      }
+      document.getElementById("meta-updated").textContent = `更新：${MACRO_DATA.meta?.updated_utc || "--"}`;
+      if (MACRO_DATA.meta?.source_summary) {
+        document.getElementById("meta-sources").textContent = `資料源：${MACRO_DATA.meta.source_summary}`;
+      }
+      updateStatusDots();
+      renderKPIs();
+      if (forceRerender) invalidateAndRerender();
+      else renderView(ACTIVE_VIEW);
+    }
+
+    async function loadMacroDataFast() {
+      const CACHE_NAME = "macro-dashboard-data-v2";
+      let cache = null;
+      let cachedData = null;
+
+      try {
+        if ("caches" in window) {
+          cache = await caches.open(CACHE_NAME);
+          const hit = await cache.match("./data/macro_data.json");
+          if (hit) cachedData = await hit.json();
+        }
+      } catch (_) {}
+
+      if (cachedData) {
+        // Instant paint from cache; quietly revalidate in background via tiny health.json
+        (async () => {
+          try {
+            const hResp = await fetch("./data/health.json?t=" + Date.now(), { cache: "no-store" });
+            if (!hResp.ok) return;
+            const health = await hResp.json();
+            if (health.updated_utc && health.updated_utc !== cachedData.meta?.updated_utc) {
+              const dResp = await fetch("./data/macro_data.json?v=" + encodeURIComponent(health.updated_utc));
+              if (dResp.ok) {
+                if (cache) {
+                  try { await cache.put("./data/macro_data.json", dResp.clone()); } catch (_) {}
+                }
+                MACRO_DATA = await dResp.json();
+                applyDataToUI(true);
+              }
+            }
+          } catch (_) {}
+        })();
+        return cachedData;
+      }
+
+      // First visit or Cache API disabled: resolve version from tiny health.json so browser HTTP cache is shared across pages
+      let ver = "latest";
+      try {
+        const hResp = await fetch("./data/health.json?t=" + Date.now(), { cache: "no-store" });
+        if (hResp.ok) {
+          const health = await hResp.json();
+          if (health.updated_utc) ver = health.updated_utc;
+        }
+      } catch (_) {}
+
+      const resp = await fetch("./data/macro_data.json?v=" + encodeURIComponent(ver));
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      if (cache) {
+        try { await cache.put("./data/macro_data.json", resp.clone()); } catch (_) {}
+      }
+      return await resp.json();
     }
 
     // Event bindings
@@ -1987,20 +2107,14 @@
       });
     });
 
-    function applyZoom() {
-      document.documentElement.style.setProperty("--scale", ZOOM_SCALE.toFixed(2));
-      document.getElementById("zoom-reset").textContent = Math.round(ZOOM_SCALE * 100) + "%";
-      Object.values(CHARTS).forEach(c => c && c.resize());
-      if (MODAL_CHART) MODAL_CHART.resize();
-    }
     document.getElementById("zoom-in").addEventListener("click", () => { ZOOM_SCALE = Math.min(1.35, ZOOM_SCALE + 0.08); applyZoom(); });
     document.getElementById("zoom-out").addEventListener("click", () => { ZOOM_SCALE = Math.max(0.82, ZOOM_SCALE - 0.08); applyZoom(); });
     document.getElementById("zoom-reset").addEventListener("click", () => { ZOOM_SCALE = 1.0; applyZoom(); });
 
     document.getElementById("theme-toggle").addEventListener("click", () => {
       IS_LIGHT = !IS_LIGHT;
-      document.body.classList.toggle("light", IS_LIGHT);
-      document.getElementById("theme-toggle").textContent = IS_LIGHT ? "夜間" : "日間";
+      try { localStorage.setItem("macro_theme", IS_LIGHT ? "light" : "dark"); } catch (_) {}
+      applyThemeUI();
       if (MACRO_DATA) invalidateAndRerender();
     });
 
@@ -2021,40 +2135,31 @@
     });
 
     async function init() {
+      try {
+        const savedScale = parseFloat(localStorage.getItem("macro_scale") || "1");
+        if (Number.isFinite(savedScale) && savedScale >= 0.8 && savedScale <= 1.4) {
+          ZOOM_SCALE = savedScale;
+          document.getElementById("zoom-reset").textContent = Math.round(ZOOM_SCALE * 100) + "%";
+        }
+      } catch (_) {}
+      applyThemeUI();
       buildCardShells();
       const initHash = window.location.hash.replace("#", "");
       if (VIEW_CARDS[initHash]) switchView(initHash, false);
 
       try {
-        const resp = await fetch("./data/macro_data.json?t=" + Date.now());
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        MACRO_DATA = await resp.json();
-
-        const latestEps = MACRO_DATA.factset_eps?.latest?.ntm_eps;
-        if (latestEps && Number.isFinite(latestEps)) {
-          ACTIVE_EPS = latestEps;
-          const epsEl = document.getElementById("erp-eps-input");
-          if (epsEl) epsEl.value = latestEps.toFixed(1);
-        }
-
-        document.getElementById("meta-updated").textContent = `更新：${MACRO_DATA.meta?.updated_utc || "--"}`;
-        if (MACRO_DATA.meta?.source_summary) {
-          document.getElementById("meta-sources").textContent = `資料源：${MACRO_DATA.meta.source_summary}`;
-        }
-
-        updateStatusDots();
-        renderKPIs();
-        renderView(ACTIVE_VIEW);
+        MACRO_DATA = await loadMacroDataFast();
+        applyDataToUI(false);
       } catch (err) {
         const banner = document.getElementById("status-banner");
         banner.style.display = "block";
         banner.textContent =
-          "尚未偵測到 docs/data/macro_data.json（首次 GitHub Actions 尚未執行完成）。請先前往倉庫 Actions 頁面手動觸發一次 Update Macro Dashboard Data 工作流，等待約 3–5 分鐘變綠後重新整理本頁。";
+          "尚未偵測到 docs/data/macro_data.json（首次 GitHub Actions 尚未執行完成）。請先前往倉庫 Actions 頁面手動觸發一次 Update Macro Dashboard Data 工作流，等待約 2–3 分鐘變綠後重新整理本頁。";
         document.getElementById("meta-updated").textContent = `等待首次數據 (${err.message})`;
       }
     }
 
-    init();
+    window.addEventListener("DOMContentLoaded", init);
   </script>
 </body>
 </html>
