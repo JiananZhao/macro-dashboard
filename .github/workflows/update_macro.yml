@@ -12,6 +12,7 @@ permissions:
 jobs:
   update-macro-data:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,9 +34,10 @@ jobs:
 
       - name: Run macro data pipeline
         env:
+          PYTHONUNBUFFERED: '1'
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: |
-          python scripts/fetch_macro_data.py
+          python -u scripts/fetch_macro_data.py
 
       - name: Commit and push updated data
         run: |

@@ -1,11 +1,12 @@
 """
-US Macro Economy, Market Liquidity & CICC Quadrant Data Pipeline
+US Macro Economy, Market Liquidity & CICC Quadrant Data Pipeline (Fast & Resilient)
 Fetches 30+ official macro series (FRED, US Treasury, FactSet Earnings Insight,
 Yahoo Finance, SqueezeMetrics DIX, CNN Fear & Greed), computes S&P 500 market
 breadth (20/50/60/200MA) and the CICC 23-asset Win-Rate vs Odds quadrant, and
 exports a compact static JSON to docs/data/macro_data.json for GitHub Pages.
 """
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import datetime
 import io
 import json
@@ -22,11 +23,18 @@ from pypdf import PdfReader
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
+try:
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+except Exception:
+    pass
+
+START_TS = time.monotonic()
+
+
+def log(msg: str) -> None:
+    elapsed = time.monotonic() - START_TS
+    print(f"[+{elapsed:6.1f}s] {msg}", flush=True)
+
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -38,6 +46,8 @@ EPS_CSV = os.path.join(DATA_DIR, "sp500_ntm_eps.csv")
 BREADTH_CSV = os.path.join(DATA_DIR, "market_breadth.csv")
 CNN_FGI_CSV = os.path.join(DATA_DIR, "cnn_fgi.csv")
 DIX_CSV = os.path.join(DATA_DIR, "dix.csv")
+
+SEED_BASE_URL = "https://raw.githubusercontent.com/JiananZhao/html/master"
 
 BROWSER_HEADERS = {
     "User-Agent": (
@@ -53,49 +63,47 @@ FACTSET_PDF_TEMPLATE = (
 )
 
 # FRED series definitions: (series_id, start_date, transform, decimals)
-# transform: "raw", "to_trillions_from_m", "to_trillions_from_b", "auto_trillions",
-#            "to_thousands", "yoy_pct", "mom_diff"
 FRED_SERIES_CONFIG = {
     # 1. Liquidity & Fed Balance Sheet
-    "walcl": ("WALCL", "2010-01-01", "to_trillions_from_m", 3),        # Fed Total Assets ($T)
-    "tga": ("WTREGEN", "2010-01-01", "to_trillions_from_m", 3),        # Treasury General Account ($T)
-    "rrp": ("RRPONTSYD", "2013-01-01", "to_trillions_from_b", 3),      # Overnight Reverse Repo ($T)
-    "reserves": ("WRBWFRBL", "2010-01-01", "auto_trillions", 3),       # Bank Reserves ($T, fallback WRESBAL)
-    "sofr": ("SOFR", "2018-04-01", "raw", 2),                          # SOFR (%)
-    "iorb_raw": ("IORB", "2021-07-01", "raw", 2),                      # IORB (%) since Jul 2021
-    "ioer_raw": ("IOER", "2018-04-01", "raw", 2),                      # IOER (%) pre-Jul 2021 backfill
-    "m2": ("M2SL", "2000-01-01", "raw", 1),                            # Broad Money M2 ($B)
+    "walcl": ("WALCL", "2010-01-01", "to_trillions_from_m", 3),
+    "tga": ("WTREGEN", "2010-01-01", "to_trillions_from_m", 3),
+    "rrp": ("RRPONTSYD", "2013-01-01", "to_trillions_from_b", 3),
+    "reserves": ("WRBWFRBL", "2010-01-01", "auto_trillions", 3),
+    "sofr": ("SOFR", "2018-04-01", "raw", 2),
+    "iorb_raw": ("IORB", "2021-07-01", "raw", 2),
+    "ioer_raw": ("IOER", "2018-04-01", "raw", 2),
+    "m2": ("M2SL", "2000-01-01", "raw", 1),
     # 2. Volatility & Policy Uncertainty
-    "vix": ("VIXCLS", "2010-01-01", "raw", 2),                         # CBOE VIX
-    "epu": ("USEPUINDXD", "2010-01-01", "raw", 1),                     # Economic Policy Uncertainty (Daily)
+    "vix": ("VIXCLS", "2010-01-01", "raw", 2),
+    "epu": ("USEPUINDXD", "2010-01-01", "raw", 1),
     # 3. Rates & Term Premium
-    "dgs10": ("DGS10", "2010-01-01", "raw", 2),                        # 10Y Treasury (%)
-    "dgs2": ("DGS2", "2010-01-01", "raw", 2),                          # 2Y Treasury (%)
-    "dgs3mo": ("DGS3MO", "2010-01-01", "raw", 2),                      # 3M Treasury (%)
-    "t10y2y": ("T10Y2Y", "2010-01-01", "raw", 2),                      # 10Y-2Y Spread (%)
-    "t10y3m": ("T10Y3M", "2010-01-01", "raw", 2),                      # 10Y-3M Spread (%)
-    "real10y": ("DFII10", "2010-01-01", "raw", 2),                     # 10Y TIPS Real Yield (%)
-    "breakeven10y": ("T10YIE", "2010-01-01", "raw", 2),                # 10Y Breakeven Inflation (%)
-    "term_premium": ("THREEFYTP10", "2010-01-01", "raw", 2),           # NY Fed ACM 10Y Term Premium (%)
+    "dgs10": ("DGS10", "2010-01-01", "raw", 2),
+    "dgs2": ("DGS2", "2010-01-01", "raw", 2),
+    "dgs3mo": ("DGS3MO", "2010-01-01", "raw", 2),
+    "t10y2y": ("T10Y2Y", "2010-01-01", "raw", 2),
+    "t10y3m": ("T10Y3M", "2010-01-01", "raw", 2),
+    "real10y": ("DFII10", "2010-01-01", "raw", 2),
+    "breakeven10y": ("T10YIE", "2010-01-01", "raw", 2),
+    "term_premium": ("THREEFYTP10", "2010-01-01", "raw", 2),
     # 4. Credit & Banking Cycle
-    "nfci": ("NFCI", "2010-01-01", "raw", 2),                          # Chicago Fed NFCI
-    "hy_oas": ("BAMLH0A0HYM2", "2010-01-01", "raw", 2),                # US High Yield OAS (%)
-    "ig_oas": ("BAMLC0A0CM", "2010-01-01", "raw", 2),                  # US Investment Grade OAS (%)
-    "sloos": ("DRTSCIS", "2000-01-01", "raw", 1),                      # SLOOS Net % Tightening C&I Loans
-    "busloans": ("BUSLOANS", "2000-01-01", "raw", 1),                  # Commercial & Industrial Loans ($B)
+    "nfci": ("NFCI", "2010-01-01", "raw", 2),
+    "hy_oas": ("BAMLH0A0HYM2", "2010-01-01", "raw", 2),
+    "ig_oas": ("BAMLC0A0CM", "2010-01-01", "raw", 2),
+    "sloos": ("DRTSCIS", "2000-01-01", "raw", 1),
+    "busloans": ("BUSLOANS", "2000-01-01", "raw", 1),
     # 5. Recession, Real Economy, Inflation & Consumer
-    "unrate": ("UNRATE", "2000-01-01", "raw", 2),                      # Unemployment Rate (%)
-    "sahm": ("SAHMREALTIME", "2000-01-01", "raw", 2),                  # Sahm Rule Indicator (pp)
-    "icsa": ("ICSA", "2010-01-01", "to_thousands", 1),                 # Initial Jobless Claims (K)
-    "ccsa": ("CCSA", "2010-01-01", "to_thousands", 1),                 # Continued Jobless Claims (K)
-    "payems_mom": ("PAYEMS", "2005-01-01", "mom_diff", 1),             # Nonfarm Payrolls MoM (K)
-    "core_capex": ("NEWORDER", "2000-01-01", "raw", 1),                # Core CapEx Orders ($M)
-    "psavert": ("PSAVERT", "2000-01-01", "raw", 2),                    # Personal Saving Rate (%)
-    "cpi_yoy": ("CPIAUCSL", "2000-01-01", "yoy_pct", 2),               # Headline CPI YoY (%)
-    "core_cpi_yoy": ("CPILFESL", "2000-01-01", "yoy_pct", 2),          # Core CPI YoY (%)
-    "core_pce_yoy": ("PCEPILFE", "2000-01-01", "yoy_pct", 2),          # Core PCE YoY (%)
-    "wages_yoy": ("CES0500000003", "2006-01-01", "yoy_pct", 2),        # Average Hourly Earnings YoY (%)
-    "dxy": ("DTWEXBGS", "2010-01-01", "raw", 2),                       # Nominal Broad US Dollar Index
+    "unrate": ("UNRATE", "2000-01-01", "raw", 2),
+    "sahm": ("SAHMREALTIME", "2000-01-01", "raw", 2),
+    "icsa": ("ICSA", "2010-01-01", "to_thousands", 1),
+    "ccsa": ("CCSA", "2010-01-01", "to_thousands", 1),
+    "payems_mom": ("PAYEMS", "2005-01-01", "mom_diff", 1),
+    "core_capex": ("NEWORDER", "2000-01-01", "raw", 1),
+    "psavert": ("PSAVERT", "2000-01-01", "raw", 2),
+    "cpi_yoy": ("CPIAUCSL", "2000-01-01", "yoy_pct", 2),
+    "core_cpi_yoy": ("CPILFESL", "2000-01-01", "yoy_pct", 2),
+    "core_pce_yoy": ("PCEPILFE", "2000-01-01", "yoy_pct", 2),
+    "wages_yoy": ("CES0500000003", "2006-01-01", "yoy_pct", 2),
+    "dxy": ("DTWEXBGS", "2010-01-01", "raw", 2),
 }
 
 CICC_SECTOR_UNIVERSE = [
@@ -125,19 +133,34 @@ CICC_SECTOR_UNIVERSE = [
 ]
 
 
-def get_retry_session() -> requests.Session:
-    """Create a requests session with exponential backoff retries."""
+def get_retry_session(total_retries: int = 2, backoff_factor: float = 0.5) -> requests.Session:
+    """Create a bounded requests session that never hangs indefinitely."""
     session = requests.Session()
     retries = Retry(
-        total=4,
-        backoff_factor=1.0,
+        total=total_retries,
+        connect=total_retries,
+        read=total_retries,
+        backoff_factor=backoff_factor,
         status_forcelist=[429, 500, 502, 503, 504],
         raise_on_status=False,
     )
-    adapter = HTTPAdapter(max_retries=retries)
+    adapter = HTTPAdapter(max_retries=retries, pool_connections=10, pool_maxsize=10)
     session.mount("http://", adapter)
     session.mount("https://", adapter)
     return session
+
+
+def run_with_timeout(fn, timeout_sec: float, label: str):
+    """Run a blocking call with a hard wall-clock timeout so stalled sockets cannot hang the job."""
+    ex = ThreadPoolExecutor(max_workers=1)
+    fut = ex.submit(fn)
+    try:
+        return fut.result(timeout=timeout_sec)
+    except Exception as exc:
+        log(f"[WARN] {label} timed out or failed ({type(exc).__name__}: {exc})")
+        return None
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
 
 
 def clean_float(val, digits: int = 2):
@@ -181,8 +204,9 @@ def series_to_payload(df: pd.DataFrame, date_col: str, val_col: str, digits: int
     }
 
 
-def fetch_fred_series(session: requests.Session, series_id: str, start_date: str) -> pd.DataFrame:
-    """Fetch a FRED series using official API if key is set, else fallback to fredgraph.csv."""
+def fetch_fred_series(series_id: str, start_date: str) -> pd.DataFrame:
+    """Fetch a single FRED series using official API if key is set, else fredgraph.csv."""
+    session = get_retry_session(total_retries=2, backoff_factor=0.5)
     api_key = os.environ.get("FRED_API_KEY", "").strip()
     if api_key:
         try:
@@ -194,7 +218,7 @@ def fetch_fred_series(session: requests.Session, series_id: str, start_date: str
                 "observation_start": start_date,
                 "sort_order": "asc",
             }
-            resp = session.get(url, params=params, timeout=25)
+            resp = session.get(url, params=params, timeout=(5, 12))
             if resp.status_code == 200:
                 obs = resp.json().get("observations", [])
                 if obs:
@@ -205,12 +229,11 @@ def fetch_fred_series(session: requests.Session, series_id: str, start_date: str
                     if not df.empty:
                         return df
         except Exception as exc:
-            print(f"[WARN] FRED API failed for {series_id}: {exc}")
+            log(f"[WARN] FRED API failed for {series_id}: {exc}")
 
-    # Direct CSV fallback (no API key required)
     try:
         url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
-        resp = session.get(url, headers=BROWSER_HEADERS, timeout=25)
+        resp = session.get(url, headers=BROWSER_HEADERS, timeout=(5, 12))
         if resp.status_code == 200 and resp.text:
             df = pd.read_csv(io.StringIO(resp.text))
             if not df.empty and len(df.columns) >= 2:
@@ -222,9 +245,38 @@ def fetch_fred_series(session: requests.Session, series_id: str, start_date: str
                 df = df[df["date"] >= pd.Timestamp(start_date)].sort_values("date").reset_index(drop=True)
                 return df
     except Exception as exc:
-        print(f"[WARN] FRED CSV fallback failed for {series_id}: {exc}")
+        log(f"[WARN] FRED CSV failed for {series_id}: {exc}")
 
     return pd.DataFrame(columns=["date", "value"])
+
+
+def fetch_all_fred_parallel() -> dict:
+    """Fetch all configured FRED series concurrently with bounded workers."""
+    results = {}
+
+    def _task(key, cfg):
+        series_id, start_date, transform, _digits = cfg
+        df_raw = fetch_fred_series(series_id, start_date)
+        if key == "reserves" and df_raw.empty:
+            df_raw = fetch_fred_series("WRESBAL", start_date)
+        return key, apply_transform(df_raw, transform)
+
+    log(f"[FRED] Fetching {len(FRED_SERIES_CONFIG)} series concurrently (6 workers)...")
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futures = {pool.submit(_task, k, cfg): k for k, cfg in FRED_SERIES_CONFIG.items()}
+        ok_cnt = 0
+        for fut in as_completed(futures):
+            k = futures[fut]
+            try:
+                key, df_proc = fut.result(timeout=35)
+                results[key] = df_proc
+                if not df_proc.empty:
+                    ok_cnt += 1
+            except Exception as exc:
+                log(f"[WARN] FRED task {k} exception: {exc}")
+                results[k] = pd.DataFrame(columns=["date", "value"])
+    log(f"[FRED] Completed: {ok_cnt}/{len(FRED_SERIES_CONFIG)} series populated")
+    return results
 
 
 def apply_transform(df: pd.DataFrame, transform: str) -> pd.DataFrame:
@@ -338,20 +390,54 @@ def compute_risk_neutral_rate(dgs10_df: pd.DataFrame, tp_df: pd.DataFrame) -> pd
     return merged[["date", "value"]].reset_index(drop=True)
 
 
-def fetch_yf_close(symbol: str, start_date: str = "2010-01-01") -> pd.DataFrame:
-    """Fetch daily Close series for a single Yahoo Finance ticker."""
-    try:
-        df = yf.Ticker(symbol).history(start=start_date, auto_adjust=True)
-        if df is None or df.empty or "Close" not in df.columns:
-            return pd.DataFrame(columns=["date", "value"])
-        idx = pd.to_datetime(df.index)
-        if getattr(idx, "tz", None) is not None:
-            idx = idx.tz_localize(None)
-        out = pd.DataFrame({"date": idx, "value": pd.to_numeric(df["Close"].values, errors="coerce")})
-        return out.dropna().sort_values("date").reset_index(drop=True)
-    except Exception as exc:
-        print(f"[WARN] Failed to fetch yfinance {symbol}: {exc}")
-        return pd.DataFrame(columns=["date", "value"])
+def extract_close_df(raw: pd.DataFrame, symbols: list) -> pd.DataFrame:
+    """Normalize yfinance download output into a tz-naive Close DataFrame."""
+    if raw is None or raw.empty:
+        return pd.DataFrame()
+    if isinstance(raw.columns, pd.MultiIndex):
+        if "Close" in raw.columns.get_level_values(0):
+            df_c = raw["Close"].copy()
+        else:
+            return pd.DataFrame()
+    elif "Close" in raw.columns:
+        col_name = symbols[0] if len(symbols) == 1 else "Close"
+        df_c = raw[["Close"]].rename(columns={"Close": col_name}).copy()
+    else:
+        return pd.DataFrame()
+
+    idx = pd.to_datetime(df_c.index)
+    if getattr(idx, "tz", None) is not None:
+        idx = idx.tz_localize(None)
+    df_c.index = idx
+    return df_c.sort_index()
+
+
+def fetch_yf_macro_batch(symbols: list, start_date: str = "2010-01-01") -> dict:
+    """Fetch multiple Yahoo Finance macro series in a single threaded call with hard timeout."""
+    log(f"[YF] Batch fetching {len(symbols)} macro tickers...")
+    raw = run_with_timeout(
+        lambda: yf.download(
+            symbols,
+            start=start_date,
+            auto_adjust=True,
+            progress=False,
+            threads=True,
+            timeout=15,
+        ),
+        timeout_sec=45,
+        label="YF macro batch",
+    )
+    df_close = extract_close_df(raw, symbols)
+    out = {}
+    for sym in symbols:
+        if not df_close.empty and sym in df_close.columns:
+            s = pd.to_numeric(df_close[sym], errors="coerce").dropna()
+            out[sym] = pd.DataFrame({"date": s.index, "value": s.values}).reset_index(drop=True)
+        else:
+            out[sym] = pd.DataFrame(columns=["date", "value"])
+    ok_cnt = sum(1 for v in out.values() if not v.empty)
+    log(f"[YF] Macro batch done: {ok_cnt}/{len(symbols)} tickers populated")
+    return out
 
 
 def compute_ratio(num_df: pd.DataFrame, den_df: pd.DataFrame, scale: float = 1.0, min_den: float = 0.01) -> pd.DataFrame:
@@ -368,8 +454,26 @@ def compute_ratio(num_df: pd.DataFrame, den_df: pd.DataFrame, scale: float = 1.0
     return merged[["date", "value"]].dropna().reset_index(drop=True)
 
 
+def try_seed_csv(local_path: str, remote_filename: str, session: requests.Session) -> bool:
+    """Bootstrap local cache from clean legacy CSV if local file does not exist yet."""
+    if os.path.exists(local_path):
+        return True
+    url = f"{SEED_BASE_URL}/{remote_filename}"
+    try:
+        resp = session.get(url, headers=BROWSER_HEADERS, timeout=(5, 10))
+        if resp.status_code == 200 and len(resp.text.strip()) > 40:
+            with open(local_path, "w", encoding="utf-8") as f:
+                f.write(resp.text)
+            log(f"[SEED] Bootstrapped {os.path.basename(local_path)} from legacy archive")
+            return True
+    except Exception as exc:
+        log(f"[WARN] Seed download skipped for {remote_filename}: {exc}")
+    return False
+
+
 def update_treasury_yield_curve(session: requests.Session) -> dict:
     """Fetch US Treasury official daily yield curves and build 5 benchmark snapshots."""
+    try_seed_csv(TREASURY_CSV, "daily-treasury-rates.csv", session)
     current_year = datetime.date.today().year
     years_to_fetch = [current_year] if os.path.exists(TREASURY_CSV) else [current_year - 1, current_year]
     frames = []
@@ -381,7 +485,7 @@ def update_treasury_yield_curve(session: requests.Session) -> dict:
                 df_old["Date"] = pd.to_datetime(df_old["Date"], errors="coerce")
                 frames.append(df_old.dropna(subset=["Date"]))
         except Exception as exc:
-            print(f"[WARN] Could not read existing {TREASURY_CSV}: {exc}")
+            log(f"[WARN] Could not read existing {TREASURY_CSV}: {exc}")
 
     for yr in years_to_fetch:
         urls = [
@@ -390,16 +494,16 @@ def update_treasury_yield_curve(session: requests.Session) -> dict:
         ]
         for url in urls:
             try:
-                resp = session.get(url, headers=BROWSER_HEADERS, timeout=20)
+                resp = session.get(url, headers=BROWSER_HEADERS, timeout=(5, 12))
                 if resp.status_code == 200 and len(resp.text.strip()) > 100:
                     df_yr = pd.read_csv(io.StringIO(resp.text))
                     if not df_yr.empty and "Date" in df_yr.columns:
                         df_yr["Date"] = pd.to_datetime(df_yr["Date"], errors="coerce")
                         frames.append(df_yr.dropna(subset=["Date"]))
-                        print(f"[OK] Treasury yield curve fetched for {yr} ({len(df_yr)} rows)")
+                        log(f"[TREASURY] Fetched {yr} ({len(df_yr)} rows)")
                         break
             except Exception as exc:
-                print(f"[WARN] Treasury fetch error ({yr}): {exc}")
+                log(f"[WARN] Treasury fetch error ({yr}): {exc}")
 
     if not frames:
         return {"tenors": [], "snapshots": []}
@@ -450,20 +554,26 @@ def update_treasury_yield_curve(session: requests.Session) -> dict:
     return {"tenors": tenors, "snapshots": snapshots}
 
 
-def update_factset_ntm_eps(session: requests.Session) -> dict:
+def update_factset_ntm_eps(session: requests.Session, spx_df: pd.DataFrame) -> dict:
     """Fetch recent FactSet Earnings Insight weekly PDFs for S&P 500 Forward P/E & NTM EPS."""
+    try_seed_csv(EPS_CSV, "sp500_ntm_eps.csv", session)
     if os.path.exists(EPS_CSV):
         df_existing = pd.read_csv(EPS_CSV)
         lookback_weeks = 4
     else:
         df_existing = pd.DataFrame(columns=["date", "forward_pe", "spx_price", "ntm_eps", "source"])
-        lookback_weeks = 16
+        lookback_weeks = 8
 
     existing_dates = set(df_existing["date"].astype(str).tolist()) if not df_existing.empty else set()
     today = datetime.date.today()
     offset = (today.weekday() - 4) % 7
     latest_friday = today - datetime.timedelta(days=offset)
     fridays = [latest_friday - datetime.timedelta(weeks=i) for i in range(lookback_weeks)]
+
+    spx_lookup = {}
+    if spx_df is not None and not spx_df.empty:
+        for d, v in zip(pd.to_datetime(spx_df["date"]).dt.strftime("%Y-%m-%d"), spx_df["value"]):
+            spx_lookup[d] = float(v)
 
     new_rows = []
     for fri in fridays:
@@ -472,7 +582,7 @@ def update_factset_ntm_eps(session: requests.Session) -> dict:
             continue
         url = FACTSET_PDF_TEMPLATE.format(mmddyy=fri.strftime("%m%d%y"))
         try:
-            resp = session.get(url, headers=BROWSER_HEADERS, timeout=20)
+            resp = session.get(url, headers=BROWSER_HEADERS, timeout=(5, 10))
             if resp.status_code != 200:
                 continue
             reader = PdfReader(io.BytesIO(resp.content))
@@ -496,12 +606,7 @@ def update_factset_ntm_eps(session: requests.Session) -> dict:
                     break
 
             if forward_pe and not spx_price:
-                hist = yf.Ticker("^GSPC").history(
-                    start=iso_date,
-                    end=(fri + datetime.timedelta(days=4)).strftime("%Y-%m-%d"),
-                )
-                if not hist.empty:
-                    spx_price = round(float(hist["Close"].iloc[0]), 2)
+                spx_price = spx_lookup.get(iso_date)
 
             if forward_pe and spx_price:
                 ntm_eps = round(spx_price / forward_pe, 2)
@@ -512,9 +617,9 @@ def update_factset_ntm_eps(session: requests.Session) -> dict:
                     "ntm_eps": ntm_eps,
                     "source": "FactSet Earnings Insight",
                 })
-                print(f"[OK] FactSet {iso_date}: Forward P/E={forward_pe}x, NTM EPS=${ntm_eps}")
+                log(f"[FACTSET] {iso_date}: Forward P/E={forward_pe}x, NTM EPS=${ntm_eps}")
         except Exception as exc:
-            print(f"[WARN] FactSet parse error ({iso_date}): {exc}")
+            log(f"[WARN] FactSet parse error ({iso_date}): {exc}")
 
     if new_rows:
         df_combined = pd.concat([df_existing, pd.DataFrame(new_rows)], ignore_index=True)
@@ -560,7 +665,7 @@ def update_cnn_fear_greed(session: requests.Session) -> dict:
         "Referer": "https://www.cnn.com/",
     }
     try:
-        resp = session.get(url, headers=headers, timeout=15)
+        resp = session.get(url, headers=headers, timeout=(5, 10))
         if resp.status_code == 200:
             data = resp.json()
             hist = data.get("fear_and_greed_historical", {}).get("data", [])
@@ -579,11 +684,11 @@ def update_cnn_fear_greed(session: requests.Session) -> dict:
                     )
                     df_combined.to_csv(CNN_FGI_CSV, index=False)
                     df_existing = df_combined
-                    print(f"[OK] CNN Fear & Greed updated ({len(df_existing)} rows, latest {df_existing['date'].iloc[-1]})")
+                    log(f"[CNN] Fear & Greed updated ({len(df_existing)} rows)")
         else:
-            print(f"[WARN] CNN Fear & Greed returned HTTP {resp.status_code}; using cached CSV if available.")
+            log(f"[WARN] CNN Fear & Greed HTTP {resp.status_code}; keeping cache")
     except Exception as exc:
-        print(f"[WARN] CNN Fear & Greed fetch error: {exc}")
+        log(f"[WARN] CNN Fear & Greed error: {exc}")
 
     if df_existing.empty:
         return {"dates": [], "values": [], "latest": None, "latest_rating": None, "latest_date": None}
@@ -612,7 +717,7 @@ def update_dix_data(session: requests.Session) -> dict:
 
     url = "https://squeezemetrics.com/monitor/static/DIX.csv"
     try:
-        resp = session.get(url, headers=BROWSER_HEADERS, timeout=20)
+        resp = session.get(url, headers=BROWSER_HEADERS, timeout=(5, 10))
         if resp.status_code == 200 and len(resp.text.strip()) > 100:
             raw = pd.read_csv(io.StringIO(resp.text))
             if not raw.empty and "date" in raw.columns and "dix" in raw.columns:
@@ -633,9 +738,9 @@ def update_dix_data(session: requests.Session) -> dict:
                     )
                     df_combined.to_csv(DIX_CSV, index=False)
                     df_existing = df_combined
-                    print(f"[OK] DIX updated ({len(df_existing)} rows, latest {df_existing['date'].iloc[-1]})")
+                    log(f"[DIX] Updated ({len(df_existing)} rows)")
     except Exception as exc:
-        print(f"[WARN] DIX fetch error: {exc}")
+        log(f"[WARN] DIX fetch error: {exc}")
 
     if df_existing.empty:
         return {"dates": [], "dix_pct": [], "gex_bn": [], "latest": None}
@@ -657,10 +762,10 @@ def update_dix_data(session: requests.Session) -> dict:
 
 
 def fetch_sp500_symbols(session: requests.Session) -> list:
-    """Dynamically fetch current S&P 500 constituent tickers from Wikipedia."""
+    """Dynamically fetch current S&P 500 constituent tickers from Wikipedia (fallback legacy CSV)."""
     url = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
     try:
-        resp = session.get(url, headers=BROWSER_HEADERS, timeout=20)
+        resp = session.get(url, headers=BROWSER_HEADERS, timeout=(5, 10))
         if resp.status_code == 200:
             tables = pd.read_html(io.StringIO(resp.text))
             if tables and "Symbol" in tables[0].columns:
@@ -673,53 +778,100 @@ def fetch_sp500_symbols(session: requests.Session) -> list:
                     .unique()
                     .tolist()
                 )
-                print(f"[OK] Loaded {len(tickers)} S&P 500 tickers dynamically from Wikipedia")
+                log(f"[BREADTH] Loaded {len(tickers)} S&P 500 tickers from Wikipedia")
                 return tickers
     except Exception as exc:
-        print(f"[WARN] Failed to load S&P 500 constituents: {exc}")
+        log(f"[WARN] Wikipedia S&P 500 list failed: {exc}")
+
+    try:
+        resp = session.get(f"{SEED_BASE_URL}/sp500_symbols.csv", headers=BROWSER_HEADERS, timeout=(5, 10))
+        if resp.status_code == 200 and len(resp.text.strip()) > 20:
+            df_sym = pd.read_csv(io.StringIO(resp.text))
+            col = "Symbol" if "Symbol" in df_sym.columns else df_sym.columns[0]
+            tickers = df_sym[col].astype(str).str.strip().str.replace(".", "-", regex=False).dropna().unique().tolist()
+            log(f"[BREADTH] Loaded {len(tickers)} tickers from legacy fallback CSV")
+            return tickers
+    except Exception as exc:
+        log(f"[WARN] Fallback symbol list failed: {exc}")
     return []
 
 
-def update_market_breadth(session: requests.Session) -> dict:
-    """Compute S&P 500 market breadth (% of constituents above 20D / 50D / 60D / 200D MA)."""
+def load_seeded_breadth(session: requests.Session) -> pd.DataFrame:
+    """Load local breadth CSV or seed historical 20/50/200MA series from legacy archive."""
     cols = ["date", "pct_above_20d", "pct_above_50d", "pct_above_60d", "pct_above_200d", "valid_count"]
-    df_existing = pd.DataFrame(columns=cols)
     if os.path.exists(BREADTH_CSV):
         try:
-            df_existing = pd.read_csv(BREADTH_CSV)
+            df = pd.read_csv(BREADTH_CSV)
+            for c in cols:
+                if c not in df.columns:
+                    df[c] = np.nan
+            return df[cols]
         except Exception:
             pass
 
-    has_200 = "pct_above_200d" in df_existing.columns and df_existing["pct_above_200d"].notna().sum() >= 120
+    try:
+        resp = session.get(f"{SEED_BASE_URL}/market_breadth.csv", headers=BROWSER_HEADERS, timeout=(5, 10))
+        if resp.status_code == 200 and len(resp.text.strip()) > 50:
+            df_old = pd.read_csv(io.StringIO(resp.text))
+            date_col = "date" if "date" in df_old.columns else ("Date" if "Date" in df_old.columns else df_old.columns[0])
+            seeded = pd.DataFrame({
+                "date": pd.to_datetime(df_old[date_col], errors="coerce").dt.strftime("%Y-%m-%d"),
+                "pct_above_20d": pd.to_numeric(df_old["pct_above_20ma"], errors="coerce") if "pct_above_20ma" in df_old.columns else np.nan,
+                "pct_above_50d": pd.to_numeric(df_old["pct_above_50ma"], errors="coerce") if "pct_above_50ma" in df_old.columns else np.nan,
+                "pct_above_60d": pd.to_numeric(df_old["pct_above_60ma"], errors="coerce") if "pct_above_60ma" in df_old.columns else np.nan,
+                "pct_above_200d": pd.to_numeric(df_old["pct_above_200ma"], errors="coerce") if "pct_above_200ma" in df_old.columns else np.nan,
+                "valid_count": 500,
+            }).dropna(subset=["date"])
+            if not seeded.empty:
+                seeded.to_csv(BREADTH_CSV, index=False)
+                log(f"[SEED] Bootstrapped market_breadth.csv ({len(seeded)} historical days)")
+                return seeded[cols]
+    except Exception as exc:
+        log(f"[WARN] Could not seed historical breadth: {exc}")
+
+    return pd.DataFrame(columns=cols)
+
+
+def update_market_breadth(session: requests.Session) -> dict:
+    """Compute S&P 500 market breadth (% > 20/50/60/200MA) using fast threaded batches with a 100s budget."""
+    df_existing = load_seeded_breadth(session)
     tickers = fetch_sp500_symbols(session)
+
     if tickers:
-        # First run / backfill 200MA: ~760 calendar days (~520 trading days); incremental: 340 days
-        lookback_days = 340 if has_200 else 760
+        has_history = len(df_existing) >= 200
+        # Need ~310 calendar days (~215 trading days) to compute fresh 200MA on latest days; 460d if unseeded
+        lookback_days = 320 if has_history else 460
         start_str = (datetime.date.today() - datetime.timedelta(days=lookback_days)).strftime("%Y-%m-%d")
         close_frames = []
         batch_size = 50
-        for i in range(0, len(tickers), batch_size):
-            batch = tickers[i : i + batch_size]
-            try:
-                raw = yf.download(batch, start=start_str, auto_adjust=True, progress=False, threads=False)
-                if raw is None or raw.empty:
-                    continue
-                if isinstance(raw.columns, pd.MultiIndex):
-                    if "Close" in raw.columns.get_level_values(0):
-                        close_frames.append(raw["Close"])
-                elif "Close" in raw.columns:
-                    close_frames.append(raw[["Close"]].rename(columns={"Close": batch[0]}))
-            except Exception as exc:
-                print(f"[WARN] Breadth batch {i // batch_size + 1} error: {exc}")
-            time.sleep(0.25)
+        total_batches = (len(tickers) + batch_size - 1) // batch_size
+        breadth_start = time.monotonic()
+
+        for b_idx in range(total_batches):
+            if time.monotonic() - breadth_start > 100.0:
+                log(f"[WARN] Breadth download hit 100s budget at batch {b_idx}/{total_batches}; proceeding cleanly")
+                break
+            batch = tickers[b_idx * batch_size : (b_idx + 1) * batch_size]
+            raw = run_with_timeout(
+                lambda b=batch: yf.download(
+                    b,
+                    start=start_str,
+                    auto_adjust=True,
+                    progress=False,
+                    threads=True,
+                    timeout=12,
+                ),
+                timeout_sec=25,
+                label=f"Breadth batch {b_idx + 1}/{total_batches}",
+            )
+            sub = extract_close_df(raw, batch)
+            if not sub.empty:
+                close_frames.append(sub)
+            log(f"[BREADTH] Batch {b_idx + 1}/{total_batches} done ({len(sub.columns) if not sub.empty else 0} cols)")
 
         if close_frames:
             df_close = pd.concat(close_frames, axis=1)
             df_close = df_close.loc[:, ~df_close.columns.duplicated()].sort_index()
-            idx = pd.to_datetime(df_close.index)
-            if getattr(idx, "tz", None) is not None:
-                idx = idx.tz_localize(None)
-            df_close.index = idx
 
             ma20 = df_close.rolling(20, min_periods=18).mean()
             ma50 = df_close.rolling(50, min_periods=45).mean()
@@ -739,7 +891,7 @@ def update_market_breadth(session: requests.Session) -> dict:
                 "pct_above_200d": pct_above(ma200).round(2).values,
                 "valid_count": valid_cnt.astype(int).values,
             }).dropna(subset=["pct_above_20d", "pct_above_50d", "pct_above_60d", "pct_above_200d"])
-            df_new = df_new[df_new["valid_count"] >= 300]
+            df_new = df_new[df_new["valid_count"] >= 250]
 
             if not df_new.empty:
                 df_combined = pd.concat([df_existing, df_new], ignore_index=True)
@@ -750,7 +902,7 @@ def update_market_breadth(session: requests.Session) -> dict:
                 )
                 df_combined.to_csv(BREADTH_CSV, index=False)
                 df_existing = df_combined
-                print(f"[OK] Market breadth updated: {len(df_existing)} days (latest {df_existing['date'].iloc[-1]})")
+                log(f"[BREADTH] Updated: {len(df_existing)} days (latest {df_existing['date'].iloc[-1]})")
 
     if df_existing.empty:
         return {
@@ -765,9 +917,9 @@ def update_market_breadth(session: requests.Session) -> dict:
     df_existing = df_existing.sort_values("date").reset_index(drop=True)
     dates = df_existing["date"].astype(str).tolist()
     p20 = [clean_float(x, 2) for x in df_existing["pct_above_20d"].tolist()]
-    p50 = [clean_float(x, 2) for x in df_existing["pct_above_50d"].tolist()] if "pct_above_50d" in df_existing.columns else [None] * len(dates)
+    p50 = [clean_float(x, 2) for x in df_existing["pct_above_50d"].tolist()]
     p60 = [clean_float(x, 2) for x in df_existing["pct_above_60d"].tolist()]
-    p200 = [clean_float(x, 2) for x in df_existing["pct_above_200d"].tolist()] if "pct_above_200d" in df_existing.columns else [None] * len(dates)
+    p200 = [clean_float(x, 2) for x in df_existing["pct_above_200d"].tolist()]
     return {
         "dates": dates,
         "pct_above_20d": p20,
@@ -787,28 +939,28 @@ def update_market_breadth(session: requests.Session) -> dict:
 def compute_cicc_quadrant() -> dict:
     """Compute CICC 23-asset Win-Rate vs Odds tactical asset allocation quadrant."""
     symbols = [item["symbol"] for item in CICC_SECTOR_UNIVERSE]
-    df_raw = pd.DataFrame()
-    try:
-        raw = yf.download(symbols, period="5y", auto_adjust=True, progress=False, threads=False)
-        if raw is not None and not raw.empty:
-            if isinstance(raw.columns, pd.MultiIndex) and "Close" in raw.columns.get_level_values(0):
-                df_raw = raw["Close"].copy()
-            elif "Close" in raw.columns:
-                df_raw = raw[["Close"]].copy()
-    except Exception as exc:
-        print(f"[WARN] Batch download failed for CICC quadrant: {exc}")
+    log(f"[CICC] Downloading {len(symbols)} ETFs (5y, threaded)...")
+    raw = run_with_timeout(
+        lambda: yf.download(
+            symbols,
+            period="5y",
+            auto_adjust=True,
+            progress=False,
+            threads=True,
+            timeout=15,
+        ),
+        timeout_sec=45,
+        label="CICC 23-asset batch",
+    )
+    df_raw = extract_close_df(raw, symbols)
+    if df_raw.empty:
+        log("[WARN] CICC download returned empty")
+        return {"as_of": None, "items": []}
 
-    spy_close = None
+    spy_close = df_raw["SPY"].dropna() if "SPY" in df_raw.columns else None
+    as_of = None
     spy_bias200 = 0.0
     spy_ret_3m = 0.0
-    if not df_raw.empty and "SPY" in df_raw.columns:
-        spy_close = df_raw["SPY"].dropna()
-    else:
-        s_df = fetch_yf_close("SPY", (datetime.date.today() - datetime.timedelta(days=1900)).strftime("%Y-%m-%d"))
-        if not s_df.empty:
-            spy_close = s_df.set_index("date")["value"]
-
-    as_of = None
     if spy_close is not None and len(spy_close) > 60:
         as_of = pd.to_datetime(spy_close.index[-1]).strftime("%Y-%m-%d")
         ma200_spy = float(spy_close.rolling(200).mean().iloc[-1])
@@ -820,14 +972,9 @@ def compute_cicc_quadrant() -> dict:
     items = []
     for meta in CICC_SECTOR_UNIVERSE:
         sym = meta["symbol"]
-        close = pd.Series(dtype=float)
-        if not df_raw.empty and sym in df_raw.columns:
-            close = df_raw[sym].dropna()
-        else:
-            sub_df = fetch_yf_close(sym, (datetime.date.today() - datetime.timedelta(days=1900)).strftime("%Y-%m-%d"))
-            if not sub_df.empty:
-                close = sub_df.set_index("date")["value"]
-
+        if sym not in df_raw.columns:
+            continue
+        close = pd.to_numeric(df_raw[sym], errors="coerce").dropna()
         if len(close) < 60:
             continue
 
@@ -919,33 +1066,26 @@ def compute_cicc_quadrant() -> dict:
             "percentile_5y": clean_float(percentile_5y, 1),
         })
 
-    print(f"[OK] CICC quadrant calculated for {len(items)} / {len(CICC_SECTOR_UNIVERSE)} assets")
+    log(f"[CICC] Computed {len(items)}/{len(CICC_SECTOR_UNIVERSE)} assets")
     return {"as_of": as_of, "items": items}
 
 
 def main():
     os.makedirs(DATA_DIR, exist_ok=True)
     os.makedirs(OUT_DIR, exist_ok=True)
-    session = get_retry_session()
+    fast_session = get_retry_session(total_retries=1, backoff_factor=0.4)
 
-    print("=== Starting Full US Macro Dashboard Data Pipeline ===")
-    fred_dfs = {}
+    log("=== Starting Fast US Macro Dashboard Data Pipeline ===")
+
+    # 1. Parallel FRED fetch
+    fred_dfs = fetch_all_fred_parallel()
     series_payload = {}
-
-    for key, (series_id, start_date, transform, digits) in FRED_SERIES_CONFIG.items():
-        print(f"[FRED] Fetching {key} ({series_id}) ...")
-        df_raw = fetch_fred_series(session, series_id, start_date)
-        if key == "reserves" and df_raw.empty:
-            print("[FRED] WRBWFRBL empty; falling back to WRESBAL ...")
-            df_raw = fetch_fred_series(session, "WRESBAL", start_date)
-        df_proc = apply_transform(df_raw, transform)
-        fred_dfs[key] = df_proc
+    for key, (_sid, _start, _tr, digits) in FRED_SERIES_CONFIG.items():
         if key not in ("iorb_raw", "ioer_raw"):
-            series_payload[key] = series_to_payload(df_proc, "date", "value", digits)
-        time.sleep(0.12)
+            series_payload[key] = series_to_payload(fred_dfs.get(key, pd.DataFrame()), "date", "value", digits)
 
-    # Derived FRED series
-    print("[CALC] Computing derived FRED series (Net Liquidity, SOFR-IORB, M2 YoY, Term Premium, EPU 30MA, Loans YoY, CapEx YoY, PSAVERT 12MA) ...")
+    # 2. Derived FRED series
+    log("[CALC] Computing derived FRED series...")
     net_liq_df = compute_net_liquidity(
         fred_dfs.get("walcl", pd.DataFrame()),
         fred_dfs.get("tga", pd.DataFrame()),
@@ -973,16 +1113,16 @@ def main():
     series_payload["core_capex_yoy"] = series_to_payload(compute_yoy_auto(fred_dfs.get("core_capex", pd.DataFrame())), "date", "value", 2)
     series_payload["psavert_ma12"] = series_to_payload(compute_rolling_ma(fred_dfs.get("psavert", pd.DataFrame()), 12), "date", "value", 2)
 
-    # Yahoo Finance macro & cross-asset series
-    print("[YF] Fetching SPX, MOVE, SKEW, Copper, Gold, WTI Oil, HYG, TLT ...")
-    spx_df = fetch_yf_close("^GSPC", "2010-01-01")
-    move_df = fetch_yf_close("^MOVE", "2015-01-01")
-    skew_df = fetch_yf_close("^SKEW", "2015-01-01")
-    hg_df = fetch_yf_close("HG=F", "2015-01-01")
-    gc_df = fetch_yf_close("GC=F", "2010-01-01")
-    cl_df = fetch_yf_close("CL=F", "2010-01-01")
-    hyg_df = fetch_yf_close("HYG", "2015-01-01")
-    tlt_df = fetch_yf_close("TLT", "2015-01-01")
+    # 3. Batched Yahoo Finance macro tickers
+    yf_macro = fetch_yf_macro_batch(["^GSPC", "^MOVE", "^SKEW", "HG=F", "GC=F", "CL=F", "HYG", "TLT"], "2010-01-01")
+    spx_df = yf_macro["^GSPC"]
+    move_df = yf_macro["^MOVE"]
+    skew_df = yf_macro["^SKEW"]
+    hg_df = yf_macro["HG=F"]
+    gc_df = yf_macro["GC=F"]
+    cl_df = yf_macro["CL=F"]
+    hyg_df = yf_macro["HYG"]
+    tlt_df = yf_macro["TLT"]
 
     series_payload["spx"] = series_to_payload(spx_df, "date", "value", 2)
     series_payload["move"] = series_to_payload(move_df, "date", "value", 1)
@@ -997,25 +1137,25 @@ def main():
     series_payload["hyg_tlt"] = series_to_payload(ht_df, "date", "value", 4)
     series_payload["hyg_tlt_ma50"] = series_to_payload(compute_rolling_ma(ht_df, 50), "date", "value", 4)
 
-    # Filter extreme 2020 negative oil artifact (CL=F < $10) for clean ratio scale
     go_df = compute_ratio(gc_df, cl_df, scale=1.0, min_den=10.0)
     series_payload["gold_oil"] = series_to_payload(go_df, "date", "value", 2)
 
-    print("[TREASURY] Updating daily yield curve 5-benchmark snapshots ...")
-    yield_curve = update_treasury_yield_curve(session)
+    # 4. External official endpoints (bounded fast timeouts)
+    log("[TREASURY] Updating daily yield curve...")
+    yield_curve = update_treasury_yield_curve(fast_session)
 
-    print("[FACTSET] Updating S&P 500 NTM EPS & Forward P/E ...")
-    factset_eps = update_factset_ntm_eps(session)
+    log("[FACTSET] Updating S&P 500 NTM EPS & Forward P/E...")
+    factset_eps = update_factset_ntm_eps(fast_session, spx_df)
 
-    print("[SENTIMENT] Updating CNN Fear & Greed and SqueezeMetrics DIX ...")
-    cnn_fgi = update_cnn_fear_greed(session)
-    dix = update_dix_data(session)
+    log("[SENTIMENT] Updating CNN Fear & Greed and DIX...")
+    cnn_fgi = update_cnn_fear_greed(fast_session)
+    dix = update_dix_data(fast_session)
 
-    print("[BREADTH] Updating S&P 500 market breadth (% > 20D / 50D / 60D / 200D MA) ...")
-    market_breadth = update_market_breadth(session)
-
-    print("[CICC] Computing 23-asset Win-Rate vs Odds quadrant ...")
+    # 5. CICC 23-asset quadrant (fast single batch)
     cicc_quadrant = compute_cicc_quadrant()
+
+    # 6. S&P 500 market breadth (seeded + fast threaded batches with 100s cap)
+    market_breadth = update_market_breadth(fast_session)
 
     payload = {
         "meta": {
@@ -1035,7 +1175,7 @@ def main():
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
     size_kb = os.path.getsize(OUT_JSON) / 1024.0
-    print(f"=== Pipeline Complete: wrote {OUT_JSON} ({size_kb:.1f} KB) ===")
+    log(f"=== Pipeline Complete: wrote {OUT_JSON} ({size_kb:.1f} KB) ===")
 
 
 if __name__ == "__main__":
