@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="dark light" />
-  <title>美國宏觀經濟與流動性看板</title>
+  <title>美國宏觀與大類資產配置看板</title>
   <style>
     :root {
       --bg: #0b1120;
@@ -20,7 +20,7 @@
       --red: #ef4444;
       --purple: #a78bfa;
       --scale: 1;
-      --sidebar-w: 224px;
+      --sidebar-w: 228px;
     }
     html.light, body.light {
       --bg: #f8fafc;
@@ -129,11 +129,15 @@
       min-height: calc(100vh - 52px);
     }
     .sidebar {
+      position: sticky;
+      top: 52px;
+      height: calc(100vh - 52px);
+      overflow-y: auto;
       width: var(--sidebar-w);
       flex: 0 0 var(--sidebar-w);
       background: var(--sidebar-bg);
       border-right: 1px solid var(--border);
-      padding: 0.8rem 0.65rem 1.2rem;
+      padding: 0.7rem 0.65rem 1rem;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -148,12 +152,16 @@
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--muted);
-      padding: 0.35rem 0.6rem 0.45rem;
+      padding: 0.35rem 0.6rem 0.4rem;
+    }
+    .nav-divider {
+      border-top: 1px solid var(--border);
+      margin: 0.55rem 0.35rem 0.35rem;
     }
     .nav-list {
       display: flex;
       flex-direction: column;
-      gap: 0.32rem;
+      gap: 0.28rem;
     }
     .nav-item {
       width: 100%;
@@ -161,8 +169,8 @@
       color: var(--muted);
       border: 1px solid transparent;
       border-radius: 9px;
-      padding: 0.62rem 0.72rem;
-      font-size: 0.9rem;
+      padding: 0.56rem 0.7rem;
+      font-size: 0.88rem;
       font-weight: 600;
       cursor: pointer;
       display: flex;
@@ -199,16 +207,16 @@
 
     .sidebar-footer {
       border-top: 1px solid var(--border);
-      padding-top: 0.7rem;
-      margin-top: 1rem;
-      font-size: 0.76rem;
+      padding-top: 0.65rem;
+      margin-top: 0.85rem;
+      font-size: 0.75rem;
       color: var(--muted);
     }
     .legend-dots {
       display: flex;
       gap: 0.65rem;
       flex-wrap: wrap;
-      margin-bottom: 0.45rem;
+      margin-bottom: 0.4rem;
     }
     .legend-dots span {
       display: inline-flex;
@@ -328,6 +336,7 @@
       display: flex;
       flex-direction: column;
     }
+    .chart-card.block-card { margin-bottom: 0.95rem; }
     .chart-header {
       display: flex;
       justify-content: space-between;
@@ -422,6 +431,96 @@
       padding: 1rem;
     }
 
+    /* CICC Allocation Section Styles */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 0.95rem;
+    }
+    @media (max-width: 1120px) {
+      .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .summary-grid { grid-template-columns: 1fr; }
+    }
+    .summary-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 0.78rem 0.92rem;
+      font-size: 0.85rem;
+    }
+    .summary-card h3 {
+      margin: 0 0 0.48rem;
+      font-size: 0.9rem;
+      color: var(--text);
+    }
+    .s-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.45rem;
+      margin-bottom: 0.26rem;
+    }
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+      margin-bottom: 0.55rem;
+      padding: 0.45rem 0.7rem;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.84rem;
+    }
+    .filter-bar select, .filter-bar input {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.26rem 0.52rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    .quadrant-box { width: 100%; height: 540px; }
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    table.data-table th, table.data-table td {
+      padding: 0.56rem 0.7rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      text-align: left;
+      white-space: nowrap;
+    }
+    table.data-table th {
+      background: var(--surface-alt);
+      font-weight: 700;
+      user-select: none;
+    }
+    table.data-table th.sortable { cursor: pointer; }
+    table.data-table th.sortable:hover { color: var(--accent); }
+    table.data-table tr:hover td { background: rgba(56, 189, 248, 0.08); }
+    .bar-bg {
+      width: 62px;
+      height: 7px;
+      background: rgba(148, 163, 184, 0.22);
+      border-radius: 999px;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 6px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; }
+
     /* Collapsible Advanced Drawer */
     details.drawer {
       margin-top: 0.95rem;
@@ -500,6 +599,7 @@
         top: 52px;
         bottom: 0;
         left: 0;
+        height: auto;
         z-index: 50;
         box-shadow: 8px 0 24px rgba(0, 0, 0, 0.45);
       }
@@ -528,7 +628,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <button class="icon-btn" id="sidebar-toggle" title="展開/收合左側導覽">☰ 選單</button>
-      <span class="brand">美國宏觀經濟與流動性看板</span>
+      <span class="brand">美國宏觀與大類資產配置看板</span>
       <span class="updated-pill" id="meta-updated">載入中...</span>
     </div>
     <div class="topbar-right">
@@ -556,7 +656,7 @@
     <aside class="sidebar">
       <div>
         <div class="nav-section-label">宏觀監控分頁</div>
-        <nav class="nav-list" id="nav-list">
+        <nav class="nav-list">
           <button class="nav-item active" data-view="overview">
             <span class="nav-item-label">0. 晨間總覽</span>
             <span class="status-dot" id="dot-overview"></span>
@@ -582,7 +682,21 @@
             <span class="status-dot" id="dot-volatility"></span>
           </button>
         </nav>
+
+        <div class="nav-divider"></div>
+        <div class="nav-section-label">大類資產與板塊配置</div>
+        <nav class="nav-list">
+          <button class="nav-item" data-view="allocation">
+            <span class="nav-item-label">6. 中金 23 檔四象限</span>
+            <span class="status-dot" id="dot-allocation"></span>
+          </button>
+          <button class="nav-item" data-view="cross">
+            <span class="nav-item-label">7. 跨資產溫度計</span>
+            <span class="status-dot" id="dot-cross"></span>
+          </button>
+        </nav>
       </div>
+
       <div class="sidebar-footer">
         <div class="legend-dots">
           <span><i class="status-dot dot-green"></i>平穩</span>
@@ -713,6 +827,102 @@
           </div>
         </details>
       </section>
+
+      <!-- View 6: CICC 23-Asset Win-Rate vs Odds Quadrant -->
+      <section class="view-panel" id="view-allocation">
+        <div class="panel-head">
+          <h2>6. 中金 23 檔資產「勝率–賠率」四象限配置</h2>
+          <span class="panel-sub" id="cicc-asof">橫軸：賠率評分（越向右越低估）｜ 縱軸：勝率評分（越向上動能越強）</span>
+        </div>
+        <div class="summary-grid" id="cicc-summary"></div>
+
+        <div class="chart-card block-card">
+          <div class="chart-header">
+            <div class="chart-title-wrap">
+              <h3 class="chart-title">中金「勝率 – 賠率」23 檔美股行業與大類資產四象限雷達</h3>
+              <div class="chart-note">氣泡大小對應綜合評分，懸停可查看相對大盤 5Y 分位、12-1M 動量與戰術建議</div>
+            </div>
+            <div class="card-actions">
+              <button class="mini-btn" id="btn-quad-guide">方法論說明</button>
+              <button class="mini-btn" id="btn-quad-expand">全屏放大</button>
+            </div>
+          </div>
+          <div class="guide-popover" id="quad-guide">
+            <ul>
+              <li><b>第一象限（戴維斯雙擊，右上）</b>：高勝率＋高賠率（景氣順風且相對大盤低估），優先核心配置。</li>
+              <li><b>第二象限（動量順勢，左上）</b>：高勝率＋低賠率（強動能但估值透支），順勢持有但嚴設追蹤止損。</li>
+              <li><b>第三象限（戴維斯雙殺，左下）</b>：低勝率＋低賠率，雙重承壓，堅決迴避或減倉。</li>
+              <li><b>第四象限（價值窪地，右下）</b>：低勝率＋高賠率，左側分批潛伏，耐心等待動能拐點。</li>
+            </ul>
+          </div>
+          <div class="filter-bar">
+            <label for="cicc-cat"><b>聚焦分類：</b></label>
+            <select id="cicc-cat">
+              <option value="ALL">全部 23 檔全景</option>
+              <option value="科技硬件与互联网">科技硬體與網際網路</option>
+              <option value="顺周期与高端制造">順週期與高端製造</option>
+              <option value="防御、电力与内需">防禦、電力與內需</option>
+              <option value="宏观大类资产">宏觀大類資產</option>
+            </select>
+            <label for="cicc-filter"><b>篩選條件：</b></label>
+            <select id="cicc-filter">
+              <option value="ALL">全部標的</option>
+              <option value="UNDER">低估區（賠率 ≥ 55）</option>
+              <option value="OVER">高估區（賠率 &lt; 45）</option>
+              <option value="HIGH_WIN">高勝率順風（勝率 ≥ 60）</option>
+              <option value="Q1">僅看第一象限（戴維斯雙擊）</option>
+            </select>
+            <label for="cicc-search"><b>搜尋代碼：</b></label>
+            <input type="text" id="cicc-search" placeholder="如 SMH / TLT / GLD" style="width:150px;" />
+          </div>
+          <div class="quadrant-box" id="chart-quadrant"></div>
+        </div>
+
+        <div class="chart-card block-card">
+          <div class="chart-header">
+            <div class="chart-title-wrap">
+              <h3 class="chart-title">23 檔資產「勝率 – 賠率 – 估值診斷」全景明細表</h3>
+              <div class="chart-note">點擊帶有 ⇅ 的欄位標題可即時升降冪排序</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>代碼</th>
+                  <th>資產 / 板塊</th>
+                  <th>分類</th>
+                  <th>最新價</th>
+                  <th>估值診斷</th>
+                  <th class="sortable" data-sort="odds_score">賠率評分 ⇅</th>
+                  <th class="sortable" data-sort="win_score">勝率評分 ⇅</th>
+                  <th class="sortable" data-sort="composite_score">綜合分 ⇅</th>
+                  <th>所屬象限</th>
+                  <th class="sortable" data-sort="rel_percentile_5y">相對大盤5Y分位 ⇅</th>
+                  <th class="sortable" data-sort="mom_12_1">12-1M動量 ⇅</th>
+                  <th class="sortable" data-sort="bias_200">200日偏離 ⇅</th>
+                  <th>戰術建議</th>
+                </tr>
+              </thead>
+              <tbody id="cicc-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 7: Cross-Asset Macro Thermometers -->
+      <section class="view-panel" id="view-cross">
+        <div class="panel-head">
+          <h2>7. 跨資產宏觀溫度計</h2>
+          <span class="panel-sub">以商品、債券與匯率交叉比率驗證經濟週期、信用風險偏好與全球流動性</span>
+        </div>
+        <div class="chart-grid">
+          <div class="chart-card" data-chart="xa-copper-gold"></div>
+          <div class="chart-card" data-chart="xa-hyg-tlt"></div>
+          <div class="chart-card" data-chart="xa-gold-oil"></div>
+          <div class="chart-card" data-chart="xa-dxy"></div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -738,11 +948,14 @@
     let IS_LIGHT = document.documentElement.classList.contains("light");
     let ACTIVE_EPS = 288.0;
     let BANK_MODE = "sloos";
+    let SORT_KEY = "composite_score";
+    let SORT_ASC = false;
     let MODAL_CHART = null;
     let MODAL_KEY = null;
 
     const CHARTS = {};
     const RENDERED_CARDS = new Set();
+    let CICC_RENDERED = false;
 
     const VIEW_CARDS = {
       overview: ["ov-netliq-spx", "ov-yield-curve", "ov-hy-oas", "ov-breadth"],
@@ -751,12 +964,21 @@
       economy: ["ec-spreads", "ec-unrate-sahm", "ec-claims", "ec-inf-wages"],
       credit: ["cr-breadth", "cr-oas", "cr-nfci", "cr-bank-combo"],
       volatility: ["vol-vix", "vol-move", "vol-cnn", "vol-epu"],
+      allocation: [],
+      cross: ["xa-copper-gold", "xa-hyg-tlt", "xa-gold-oil", "xa-dxy"],
     };
     const DRAWER_CARDS = {
       liquidity: ["liq-netliq-spx"],
       rates: ["rt-key-yields", "rt-factset-eps"],
       economy: ["ec-capex", "ec-psavert", "ec-payrolls"],
       volatility: ["vol-skew", "vol-dix"],
+    };
+
+    const CAT_DISPLAY = {
+      "科技硬件与互联网": "科技硬體與網際網路",
+      "顺周期与高端制造": "順週期與高端製造",
+      "防御、电力与内需": "防禦、電力與內需",
+      "宏观大类资产": "宏觀大類資產",
     };
 
     const CARD_META = {
@@ -1018,6 +1240,42 @@
         note: "虛線 40%（中性）/ 45%（機構主力強吸籌線）",
         guide: ["DIX 持續站上 45% 常代表大型機構在暗池逢低承接，偏向中短期多頭底部信號。"],
         builder: "dix",
+      },
+      "xa-copper-gold": {
+        title: "銅金比（Copper / Gold × 1000）",
+        note: "工業週期復甦 vs 終極避險風向標（含 50MA）",
+        guide: [
+          "<b>比率突破 50MA 上行</b>：實體工業需求回暖，偏向 Risk-on 與順週期風格。",
+          "<b>比率持續走低</b>：經濟降速與避險情緒升溫，通常壓制長端美債殖利率與順週期板塊。"
+        ],
+        builder: "copper_gold",
+      },
+      "xa-hyg-tlt": {
+        title: "信用風險偏好比率（HYG / TLT）",
+        note: "高收益債相對長端國債比值（含 50MA）",
+        guide: [
+          "<b>穩步上行</b>：信用息差平穩，市場風險偏好良好。",
+          "<b>破位跌穿 50MA</b>：信用風險升溫且避險資金轉入國債，常為股市調整早期預警。"
+        ],
+        builder: "hyg_tlt",
+      },
+      "xa-gold-oil": {
+        title: "金油比（Gold / Oil Ratio）",
+        note: "1 盎司黃金可買原油桶數 ｜ 虛線 15（過熱）/ 25（衰退避險）",
+        guide: [
+          "<b>&gt; 25–30</b>：常見於總需求驟降（油價跌）疊加避險爆發（金價漲）的衰退風險階段。",
+          "<b>&lt; 15</b>：工業需求旺盛或能源供給衝擊，伴隨較強大宗通脹壓力。"
+        ],
+        builder: "gold_oil",
+      },
+      "xa-dxy": {
+        title: "廣義美元指數（Nominal Broad USD / DXY）",
+        note: "全球金融條件總閘門（主源 FRED DTWEXBGS，自動備援 ICE DXY）",
+        guide: [
+          "<b>美元急升</b>：對全球非美流動性與美股跨國企業海外營收折算產生緊縮效應。",
+          "<b>避險微笑曲線</b>：極端鷹派加息或全球流動性危機時，美元呈現強避險走強。"
+        ],
+        builder: "dxy",
       },
     };
 
@@ -1665,7 +1923,259 @@
         return opt;
       }
 
+      if (builderName === "copper_gold") {
+        const a = alignMultiSeries([s.copper_gold, s.copper_gold_ma50], m);
+        if (!a.dates.length) return { empty: "暫無銅金比數據" };
+        const opt = baseOption([{ name: "×1000" }], isModal);
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          { name: "銅金比 (×1000)", type: "line", showSymbol: false, lineStyle: { width: 2.3, color: "#f59e0b" }, data: a.series[0] },
+          { name: "50日均線", type: "line", showSymbol: false, lineStyle: { width: 1.6, type: "dashed", color: "#94a3b8" }, data: a.series[1] },
+        ];
+        return opt;
+      }
+
+      if (builderName === "hyg_tlt") {
+        const a = alignMultiSeries([s.hyg_tlt, s.hyg_tlt_ma50], m);
+        if (!a.dates.length) return { empty: "暫無 HYG / TLT 數據" };
+        const opt = baseOption([{ name: "比值" }], isModal);
+        opt.xAxis.data = a.dates;
+        opt.series = [
+          { name: "HYG / TLT", type: "line", showSymbol: false, lineStyle: { width: 2.3, color: "#22c55e" }, data: a.series[0] },
+          { name: "50日均線", type: "line", showSymbol: false, lineStyle: { width: 1.6, type: "dashed", color: "#94a3b8" }, data: a.series[1] },
+        ];
+        return opt;
+      }
+
+      if (builderName === "gold_oil") {
+        const f = filterByMonths(s.gold_oil?.dates, s.gold_oil?.values, m);
+        if (!f.dates.length) return { empty: "暫無金油比數據" };
+        const opt = baseOption([{ name: "桶/盎司" }], isModal);
+        opt.xAxis.data = f.dates;
+        opt.series = [{
+          name: "金油比 (Gold / Oil)",
+          type: "line",
+          showSymbol: false,
+          lineStyle: { width: 2.3, color: "#f59e0b" },
+          markLine: { silent: true, symbol: "none", lineStyle: { type: "dashed" }, data: [{ yAxis: 15, lineStyle: { color: "#22c55e" } }, { yAxis: 25, lineStyle: { color: "#ef4444" } }] },
+          data: f.values,
+        }];
+        return opt;
+      }
+
+      if (builderName === "dxy") {
+        const f = filterByMonths(s.dxy?.dates, s.dxy?.values, m);
+        if (!f.dates.length) return { empty: "暫無美元指數數據" };
+        const srcLabel = MACRO_DATA?.meta?.dxy_source || "廣義美元指數 DTWEXBGS";
+        const opt = baseOption([{ name: "指數點位" }], isModal);
+        opt.xAxis.data = f.dates;
+        opt.series = [{
+          name: srcLabel,
+          type: "line",
+          showSymbol: false,
+          lineStyle: { width: 2.3, color: "#38bdf8" },
+          data: f.values,
+        }];
+        return opt;
+      }
+
       return { empty: "未定義圖表" };
+    }
+
+    /* CICC 23-Asset Quadrant & Table */
+    function buildQuadrantOption(items, isModal = false) {
+      const p = themePalette();
+      const catColors = {
+        "科技硬件与互联网": "#38bdf8",
+        "顺周期与高端制造": "#f97316",
+        "防御、电力与内需": "#a78bfa",
+        "宏观大类资产": "#22c55e",
+      };
+      const cats = [...new Set(items.map(it => it.category))];
+      const series = cats.map((cat, idx) => {
+        const sub = items.filter(it => it.category === cat);
+        const sObj = {
+          name: CAT_DISPLAY[cat] || cat,
+          type: "scatter",
+          symbolSize: d => Math.max(15, Math.min(36, (d[2] - 18) * 0.48)),
+          itemStyle: { color: catColors[cat] || "#94a3b8", borderColor: "#ffffff", borderWidth: 1.5, opacity: 0.92 },
+          label: {
+            show: true,
+            position: "top",
+            color: p.text,
+            fontSize: isModal ? 13 : 12,
+            formatter: param => `${param.data[3].name} (${param.data[3].ticker})`,
+          },
+          data: sub.map(it => [it.odds_score, it.win_score, it.composite_score, it]),
+        };
+        if (idx === 0) {
+          sObj.markLine = {
+            silent: true,
+            symbol: "none",
+            lineStyle: { color: p.axisLine, width: 1.5, type: "dashed" },
+            data: [{ xAxis: 50 }, { yAxis: 50 }],
+          };
+          sObj.markArea = {
+            silent: true,
+            data: [
+              [{ name: "第一象限: 戴維斯雙擊\n高勝率 + 低估值", xAxis: 50, yAxis: 50, itemStyle: { color: "rgba(34,197,94,0.07)" }, label: { position: "insideTopRight", color: "#22c55e", fontSize: 13, fontWeight: "bold" } }, { xAxis: 100, yAxis: 100 }],
+              [{ name: "第二象限: 動量順勢\n高勝率 + 高估值", xAxis: 0, yAxis: 50, itemStyle: { color: "rgba(168,85,247,0.07)" }, label: { position: "insideTopLeft", color: "#a78bfa", fontSize: 13, fontWeight: "bold" } }, { xAxis: 50, yAxis: 100 }],
+              [{ name: "第三象限: 戴維斯雙殺\n低勝率 + 高估值", xAxis: 0, yAxis: 0, itemStyle: { color: "rgba(239,68,68,0.07)" }, label: { position: "insideBottomLeft", color: "#ef4444", fontSize: 13, fontWeight: "bold" } }, { xAxis: 50, yAxis: 50 }],
+              [{ name: "第四象限: 價值窪地\n低勝率 + 低估值", xAxis: 50, yAxis: 0, itemStyle: { color: "rgba(245,158,11,0.07)" }, label: { position: "insideBottomRight", color: "#f59e0b", fontSize: 13, fontWeight: "bold" } }, { xAxis: 100, yAxis: 50 }],
+            ],
+          };
+        }
+        return sObj;
+      });
+
+      return {
+        backgroundColor: "transparent",
+        tooltip: {
+          trigger: "item",
+          backgroundColor: p.tooltipBg,
+          borderColor: p.tooltipBorder,
+          textStyle: { color: p.tooltipText, fontSize: 13 },
+          formatter: param => {
+            const it = param.data[3];
+            return `
+              <b>${it.name} (${it.ticker})</b><br/>
+              最新價：$${it.price} ｜ 診斷：<b>${it.valuation_tag}</b><br/>
+              賠率評分：<b>${it.odds_score}</b> / 100 ｜ 勝率評分：<b>${it.win_score}</b> / 100<br/>
+              相對大盤 5Y 分位：${it.rel_percentile_5y}% ｜ 12-1M 動量：${it.mom_12_1 >= 0 ? "+" : ""}${it.mom_12_1}%<br/>
+              200日均線偏離：${it.bias_200 >= 0 ? "+" : ""}${it.bias_200}%<br/>
+              戰術建議：<b>${it.action}</b><br/>
+              <span style="color:#94a3b8">${it.desc}</span>
+            `;
+          },
+        },
+        legend: { top: 0, textStyle: { color: p.text, fontSize: 13 } },
+        grid: { top: 52, left: 60, right: 26, bottom: 48 },
+        xAxis: {
+          type: "value",
+          name: "賠率評分（越向右越低估／安全邊際越高）",
+          nameLocation: "middle",
+          nameGap: 30,
+          min: 0,
+          max: 100,
+          nameTextStyle: { color: p.text, fontSize: 13, fontWeight: 600 },
+          axisLabel: { color: p.muted, fontSize: 13 },
+          splitLine: { lineStyle: { color: p.splitLine } },
+        },
+        yAxis: {
+          type: "value",
+          name: "勝率評分（越向上景氣動能越強）",
+          nameLocation: "middle",
+          nameGap: 42,
+          min: 0,
+          max: 100,
+          nameTextStyle: { color: p.text, fontSize: 13, fontWeight: 600 },
+          axisLabel: { color: p.muted, fontSize: 13 },
+          splitLine: { lineStyle: { color: p.splitLine } },
+        },
+        series,
+      };
+    }
+
+    function getFilteredCiccItems() {
+      const all = (MACRO_DATA?.cicc_quadrant?.items) || [];
+      const cat = document.getElementById("cicc-cat").value;
+      const flt = document.getElementById("cicc-filter").value;
+      const kw = document.getElementById("cicc-search").value.trim().toLowerCase();
+
+      return all.filter(it => {
+        if (cat !== "ALL" && it.category !== cat) return false;
+        if (flt === "UNDER" && it.odds_score < 55) return false;
+        if (flt === "OVER" && it.odds_score >= 45) return false;
+        if (flt === "HIGH_WIN" && it.win_score < 60) return false;
+        if (flt === "Q1" && it.q_code !== "Q1") return false;
+        if (kw && !it.ticker.toLowerCase().includes(kw) && !it.name.toLowerCase().includes(kw)) return false;
+        return true;
+      });
+    }
+
+    function renderCiccView() {
+      if (!MACRO_DATA || typeof echarts === "undefined") return;
+      const q = MACRO_DATA.cicc_quadrant || { as_of: null, items: [] };
+      const all = q.items || [];
+      const box = document.getElementById("chart-quadrant");
+      if (!all.length) {
+        if (box) box.innerHTML = `<div class="empty-msg">暫無中金 23 檔四象限數據</div>`;
+        CICC_RENDERED = true;
+        return;
+      }
+      if (q.as_of) {
+        document.getElementById("cicc-asof").textContent =
+          `板塊計分基準日：${q.as_of} ｜ 共 ${all.length} 檔資產 ｜ 橫軸：賠率評分（越向右越低估）｜ 縱軸：勝率評分（越向上動能越強）`;
+      }
+
+      const topUnder = [...all].sort((a, b) => b.odds_score - a.odds_score).slice(0, 3);
+      const topOver = [...all].sort((a, b) => a.odds_score - b.odds_score).slice(0, 3);
+      const topWin = [...all].sort((a, b) => b.win_score - a.win_score).slice(0, 3);
+      const cnt = { Q1: 0, Q2: 0, Q3: 0, Q4: 0 };
+      all.forEach(it => { if (cnt[it.q_code] != null) cnt[it.q_code]++; });
+
+      document.getElementById("cicc-summary").innerHTML = `
+        <div class="summary-card">
+          <h3>最具安全邊際 / 低估 Top 3</h3>
+          ${topUnder.map(r => `<div class="s-row"><span><b>${r.name}</b> (${r.ticker})</span><span class="badge badge-green">賠率 ${r.odds_score}</span></div>`).join("")}
+        </div>
+        <div class="summary-card">
+          <h3>估值透支 / 防回調 Top 3</h3>
+          ${topOver.map(r => `<div class="s-row"><span><b>${r.name}</b> (${r.ticker})</span><span class="badge badge-red">賠率 ${r.odds_score}</span></div>`).join("")}
+        </div>
+        <div class="summary-card">
+          <h3>景氣動量最強 Top 3（勝率）</h3>
+          ${topWin.map(r => `<div class="s-row"><span><b>${r.name}</b> (${r.ticker})</span><span class="badge badge-blue">勝率 ${r.win_score}</span></div>`).join("")}
+        </div>
+        <div class="summary-card">
+          <h3>23 檔資產四象限分布</h3>
+          <div class="s-row"><span>第一象限（戴維斯雙擊）</span><b>${cnt.Q1} 個</b></div>
+          <div class="s-row"><span>第二象限（動量順勢）</span><b>${cnt.Q2} 個</b></div>
+          <div class="s-row"><span>第三象限（戴維斯雙殺）</span><b>${cnt.Q3} 個</b></div>
+          <div class="s-row"><span>第四象限（價值窪地）</span><b>${cnt.Q4} 個</b></div>
+        </div>
+      `;
+
+      const filtered = getFilteredCiccItems();
+      if (!filtered.length) {
+        if (CHARTS["cicc-quadrant"]) { CHARTS["cicc-quadrant"].dispose(); delete CHARTS["cicc-quadrant"]; }
+        box.innerHTML = `<div class="empty-msg">沒有符合當前篩選條件的標的</div>`;
+      } else {
+        if (!CHARTS["cicc-quadrant"]) {
+          box.innerHTML = "";
+          CHARTS["cicc-quadrant"] = echarts.init(box);
+        }
+        CHARTS["cicc-quadrant"].setOption(buildQuadrantOption(filtered, false), true);
+        CHARTS["cicc-quadrant"].resize();
+      }
+
+      const sorted = [...filtered].sort((a, b) => {
+        const av = a[SORT_KEY] ?? -9999;
+        const bv = b[SORT_KEY] ?? -9999;
+        return SORT_ASC ? av - bv : bv - av;
+      });
+      const bar = (val, col) => `<span class="bar-bg"><span class="bar-fill" style="width:${val}%;background:${col}"></span></span><b>${val}</b>`;
+      document.getElementById("cicc-tbody").innerHTML = sorted.map(r => {
+        const cls = r.odds_score >= 55 ? "badge-green" : r.odds_score < 45 ? "badge-red" : "badge-blue";
+        return `
+          <tr>
+            <td><b>${r.ticker}</b></td>
+            <td>${r.name}</td>
+            <td>${CAT_DISPLAY[r.category] || r.category}</td>
+            <td>$${r.price}</td>
+            <td><span class="badge ${cls}">${r.valuation_tag}</span></td>
+            <td>${bar(r.odds_score, "#22c55e")}</td>
+            <td>${bar(r.win_score, "#38bdf8")}</td>
+            <td><b>${r.composite_score}</b></td>
+            <td>${r.quadrant}</td>
+            <td>${r.rel_percentile_5y}%</td>
+            <td>${r.mom_12_1 >= 0 ? "+" : ""}${r.mom_12_1}%</td>
+            <td>${r.bias_200 >= 0 ? "+" : ""}${r.bias_200}%</td>
+            <td>${r.action}</td>
+          </tr>
+        `;
+      }).join("");
+      CICC_RENDERED = true;
     }
 
     function buildCardShells() {
@@ -1792,6 +2302,11 @@
 
     function renderView(viewName) {
       if (!MACRO_DATA) return;
+      if (viewName === "allocation") {
+        if (!CICC_RENDERED) renderCiccView();
+        else if (CHARTS["cicc-quadrant"]) CHARTS["cicc-quadrant"].resize();
+        return;
+      }
       (VIEW_CARDS[viewName] || []).forEach(k => {
         if (!RENDERED_CARDS.has(k)) renderCard(k);
         else if (CHARTS[k]) CHARTS[k].resize();
@@ -1808,6 +2323,7 @@
 
     function invalidateAndRerender() {
       RENDERED_CARDS.clear();
+      CICC_RENDERED = false;
       renderView(ACTIVE_VIEW);
       if (MODAL_KEY) renderModalChart();
     }
@@ -1828,15 +2344,29 @@
       const y10 = s.dgs10?.latest;
       const erp = px && y10 != null ? (ACTIVE_EPS / px) * 100.0 - y10 : null;
 
+      // CICC quadrant status
+      const ciccItems = MACRO_DATA.cicc_quadrant?.items || [];
+      const q1Cnt = ciccItems.filter(it => it.q_code === "Q1").length;
+      const q3Cnt = ciccItems.filter(it => it.q_code === "Q3").length;
+      const allocStatus = q3Cnt >= 12 ? "red" : (q3Cnt >= 8 || (ciccItems.length > 0 && q1Cnt <= 2)) ? "yellow" : "green";
+
+      // Cross-asset status (Copper/Gold & HYG/TLT vs 50MA + Gold/Oil)
+      const cgBelow = s.copper_gold?.latest != null && s.copper_gold_ma50?.latest != null && s.copper_gold.latest < s.copper_gold_ma50.latest;
+      const htBelow = s.hyg_tlt?.latest != null && s.hyg_tlt_ma50?.latest != null && s.hyg_tlt.latest < s.hyg_tlt_ma50.latest;
+      const goHigh = (s.gold_oil?.latest ?? 0) >= 30;
+      const crossStatus = (cgBelow && htBelow && goHigh) ? "red" : ((cgBelow && htBelow) || goHigh) ? "yellow" : "green";
+
       const st = {
         liquidity: (sofrBps ?? 0) > 10 ? "red" : (sofrBps ?? 0) > 0 ? "yellow" : "green",
         rates: ((erp != null && erp < 0.5) || (tp ?? 0) >= 1.0) ? "red" : ((erp != null && erp < 1.5) || (tp ?? 0) >= 0.5) ? "yellow" : "green",
         economy: (sahm ?? 0) >= 0.5 ? "red" : ((sahm ?? 0) >= 0.35 || (t10y2y ?? 1) < 0) ? "yellow" : "green",
         credit: ((hy ?? 0) >= 5.0 || (nfci ?? -1) > 0) ? "red" : ((hy ?? 0) >= 4.0 || (b.pct_above_50d ?? 50) <= 25) ? "yellow" : "green",
         volatility: ((vix ?? 0) >= 30 || (move ?? 0) >= 130) ? "red" : ((vix ?? 0) >= 20 || (move ?? 0) >= 115) ? "yellow" : "green",
+        allocation: allocStatus,
+        cross: crossStatus,
       };
-      const vals = Object.values(st);
-      st.overview = vals.includes("red") ? "red" : vals.includes("yellow") ? "yellow" : "green";
+      const coreMacroVals = [st.liquidity, st.rates, st.economy, st.credit, st.volatility];
+      st.overview = coreMacroVals.includes("red") ? "red" : coreMacroVals.includes("yellow") ? "yellow" : "green";
       return st;
     }
 
@@ -1931,6 +2461,12 @@
       });
     }
 
+    function normalizeHash(raw) {
+      const h = (raw || "").replace("#", "").toLowerCase();
+      if (h === "cicc") return "allocation";
+      return VIEW_CARDS[h] ? h : null;
+    }
+
     function switchView(viewName, updateHash = true) {
       if (!VIEW_CARDS[viewName]) viewName = "overview";
       ACTIVE_VIEW = viewName;
@@ -1944,12 +2480,21 @@
         history.replaceState(null, "", "#" + viewName);
       }
       document.body.classList.remove("sidebar-mobile-open");
-      setTimeout(() => renderView(viewName), 20);
+      setTimeout(() => renderView(viewName), 16);
     }
 
     function openModal(cardKey) {
+      if (!MACRO_DATA) return;
+      if (cardKey === "cicc-quadrant") {
+        MODAL_KEY = "cicc-quadrant";
+        document.getElementById("modal-title").textContent = "中金 23 檔資產「勝率 – 賠率」四象限雷達";
+        document.getElementById("modal-sub").textContent = "懸停任一氣泡查看 5Y 相對分位、12-1M 動量與戰術配置建議";
+        document.getElementById("chart-modal").classList.add("open");
+        setTimeout(() => renderModalChart(), 30);
+        return;
+      }
       const meta = CARD_META[cardKey];
-      if (!meta || !MACRO_DATA) return;
+      if (!meta) return;
       MODAL_KEY = cardKey;
       document.getElementById("modal-title").textContent = meta.title;
       document.getElementById("modal-sub").textContent = meta.note + " ｜ 拖動底部時間滑塊或使用滾輪縮放任意區間";
@@ -1958,10 +2503,17 @@
     }
 
     function renderModalChart() {
-      const meta = CARD_META[MODAL_KEY];
-      if (!meta || typeof echarts === "undefined") return;
+      if (typeof echarts === "undefined") return;
       const box = document.getElementById("modal-chart");
-      const opt = buildChartOption(meta.builder, true);
+      let opt;
+      if (MODAL_KEY === "cicc-quadrant") {
+        const items = getFilteredCiccItems();
+        opt = items.length ? buildQuadrantOption(items, true) : { empty: "無符合條件標的" };
+      } else {
+        const meta = CARD_META[MODAL_KEY];
+        if (!meta) return;
+        opt = buildChartOption(meta.builder, true);
+      }
       if (opt.empty) {
         if (MODAL_CHART) { MODAL_CHART.dispose(); MODAL_CHART = null; }
         box.innerHTML = `<div class="empty-msg">${opt.empty}</div>`;
@@ -2029,7 +2581,6 @@
       } catch (_) {}
 
       if (cachedData) {
-        // Instant paint from cache; quietly revalidate in background via tiny health.json
         (async () => {
           try {
             const hResp = await fetch("./data/health.json?t=" + Date.now(), { cache: "no-store" });
@@ -2050,7 +2601,6 @@
         return cachedData;
       }
 
-      // First visit or Cache API disabled: resolve version from tiny health.json so browser HTTP cache is shared across pages
       let ver = "latest";
       try {
         const hResp = await fetch("./data/health.json?t=" + Date.now(), { cache: "no-store" });
@@ -2118,6 +2668,25 @@
       if (MACRO_DATA) invalidateAndRerender();
     });
 
+    // CICC view event bindings
+    document.getElementById("btn-quad-guide").addEventListener("click", e => {
+      const pop = document.getElementById("quad-guide");
+      pop.classList.toggle("open");
+      e.target.classList.toggle("active", pop.classList.contains("open"));
+    });
+    document.getElementById("btn-quad-expand").addEventListener("click", () => openModal("cicc-quadrant"));
+    document.getElementById("cicc-cat").addEventListener("change", () => MACRO_DATA && renderCiccView());
+    document.getElementById("cicc-filter").addEventListener("change", () => MACRO_DATA && renderCiccView());
+    document.getElementById("cicc-search").addEventListener("input", () => MACRO_DATA && renderCiccView());
+    document.querySelectorAll("th.sortable").forEach(th => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.sort;
+        if (SORT_KEY === key) SORT_ASC = !SORT_ASC;
+        else { SORT_KEY = key; SORT_ASC = false; }
+        if (MACRO_DATA) renderCiccView();
+      });
+    });
+
     document.getElementById("modal-close").addEventListener("click", closeModal);
     document.getElementById("chart-modal").addEventListener("click", e => {
       if (e.target.id === "chart-modal") closeModal();
@@ -2130,8 +2699,8 @@
       if (MODAL_CHART) MODAL_CHART.resize();
     });
     window.addEventListener("hashchange", () => {
-      const h = window.location.hash.replace("#", "");
-      if (VIEW_CARDS[h] && h !== ACTIVE_VIEW) switchView(h, false);
+      const h = normalizeHash(window.location.hash);
+      if (h && h !== ACTIVE_VIEW) switchView(h, false);
     });
 
     async function init() {
@@ -2144,8 +2713,8 @@
       } catch (_) {}
       applyThemeUI();
       buildCardShells();
-      const initHash = window.location.hash.replace("#", "");
-      if (VIEW_CARDS[initHash]) switchView(initHash, false);
+      const initHash = normalizeHash(window.location.hash);
+      if (initHash) switchView(initHash, false);
 
       try {
         MACRO_DATA = await loadMacroDataFast();

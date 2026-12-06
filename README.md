@@ -1,14 +1,20 @@
-# Macro Dashboard (Static Multi-Page Architecture for Google Sites)
+# Macro Dashboard (Unified Single-Iframe Architecture for Google Sites)
 
-Lightweight, fast-loading US macro economy, liquidity, and CICC 23-asset allocation dashboard designed for **Google Sites** full-page embedding via **GitHub Actions → Static JSON → GitHub Pages**.
+Lightweight, fast-loading US macro economy, liquidity, and CICC 23-asset allocation dashboard designed for **Google Sites** single full-page embedding via **GitHub Actions → Static JSON → GitHub Pages**.
 
-## Pages (Shared `docs/data/macro_data.json`)
+## Unified Page (`docs/macro.html`)
 
-1. **`docs/macro.html` — 美國宏觀經濟與流動性看板（Google Sites 第 2 頁）**
-   - Collapsible left sidebar with live green/yellow/red status indicators and URL hash deep-linking (`#overview`, `#liquidity`, `#rates`, `#economy`, `#credit`, `#volatility`).
-   - **0. 晨間總覽（Overview）**：6 clickable KPI cards + 2×2 core macro view.
-   - **5 Thematic Macro Views**：Each strictly capped at a 2×2 core chart grid; secondary charts sit inside lazy-rendered collapsible drawers.
-   - Fullscreen chart modal with interactive `dataZoom` slider, inline interpretation popovers, global timeframe controls (`1M–MAX`), font zoom (`A- / 100% / A+`), and Dark/Light theme toggle.
-2. **`docs/allocation.html` — 大類資產與板塊輪動配置看板（Google Sites 第 3 頁）**
-   - **Tab 1**：CICC 23-asset Win-Rate vs Odds 4-quadrant bubble radar + top-3 diagnostic cards + filterable, searchable, sortable full metrics table.
-   - **Tab 2**：Cross-asset macro ratios 2×2 grid (`Copper/Gold`, `HYG/TLT`, `Gold/Oil`, `Broad USD / DXY`) with fullscreen zoom and interpretation popovers.
+Uses a collapsible sticky left sidebar with live green/yellow/red status dots, lazy rendering, and browser Cache API + `health.json` background revalidation so switching across all 8 views is instantaneous with zero iframe reload flicker:
+
+- **宏觀監控分頁 (`#overview`–`#volatility`)**
+  - `0. 晨間總覽`：6 clickable KPI cards + 2×2 core macro view
+  - `1. 流動性與央行`：Net Liquidity & Reserves, Fed Components, SOFR-IORB, M2 (+ drawer)
+  - `2. 利率與估值`：5-line Yield Curve, ACM 10Y Term Premium, TIPS Real Yield, Interactive S&P 500 ERP (+ drawer)
+  - `3. 衰退與實體經濟`：10Y-2Y/3M Spreads, Unemployment & Sahm Rule, Jobless Claims, Inflation vs Wages (+ drawer)
+  - `4. 信用與市場寬度`：S&P 500 20/50/60/200MA Breadth, HY/IG OAS, NFCI, SLOOS/BUSLOANS toggle
+  - `5. 波動與極端情緒`：VIX, MOVE (+20MA), CNN Fear & Greed, EPU (+30MA) (+ SKEW/DIX drawer)
+- **大類資產與板塊配置 (`#allocation`, `#cross`)**
+  - `6. 中金 23 檔四象限`：Win-Rate vs Odds 4-quadrant bubble radar, top-3 diagnostic cards, and searchable/sortable 23-asset table
+  - `7. 跨資產溫度計`：2×2 cross-asset ratios (`Copper/Gold`, `HYG/TLT`, `Gold/Oil`, `Broad USD / DXY`) with fullscreen `dataZoom` slider
+
+*(Legacy standalone `docs/allocation.html` remains preserved for backward compatibility.)*
