@@ -748,7 +748,7 @@
       <section class="view-panel" id="view-rates">
         <div class="panel-head">
           <h2>2. 利率微觀、期限溢價與標普估值</h2>
-          <span class="panel-sub">拆解 10Y 殖利率底層結構、實際利率折現分母與標普 500 股權風險溢價</span>
+          <span class="panel-sub">拆解 10Y 殖利率底層結構、實際利率折現分母與標普 500 無前視偏差 ERP</span>
         </div>
         <div class="chart-grid">
           <div class="chart-card" data-chart="rt-yield-curve"></div>
@@ -946,7 +946,8 @@
     let ACTIVE_VIEW = "overview";
     let ZOOM_SCALE = 1.0;
     let IS_LIGHT = document.documentElement.classList.contains("light");
-    let ACTIVE_EPS = 288.0;
+    let LATEST_FACTSET_EPS = 426.7;
+    let ACTIVE_EPS = 426.7;
     let BANK_MODE = "sloos";
     let SORT_KEY = "composite_score";
     let SORT_ASC = false;
@@ -1003,11 +1004,12 @@
       },
       "ov-hy-oas": {
         title: "高收益債信用利差（HY OAS）",
-        note: "虛線 3.5% 健康線 / 5.0% 信用壓力警戒線",
+        note: "虛線 3.5% / 5.0% ｜ FRED 限近 3 年滾動窗口（已啟用本地增量歸檔）",
         guide: [
           "<b>&lt; 3.5%</b>：企業再融資順暢，信用環境健康。",
           "<b>4.0%–5.0%</b>：信用邊際走闊，需收緊防禦並迴避高槓桿弱質標的。",
-          "<b>&gt; 5.0%</b>：信用風暴警戒區，利差常呈非線性斷崖放大。"
+          "<b>&gt; 5.0%</b>：信用風暴警戒區，利差常呈非線性斷崖放大。",
+          "<b>資料說明</b>：自 2026 年 4 月起，FRED 官方限制 ICE BofA OAS 僅回傳近 3 年；本看板已啟用本地 CSV 歸檔，後續將永久累積保留更長歷史。"
         ],
         builder: "credit_spreads",
       },
@@ -1092,12 +1094,12 @@
         builder: "real_rates",
       },
       "rt-erp": {
-        title: "標普 500 股權風險溢價（ERP）",
-        note: "ERP = 標普遠期盈利收益率 - 10Y 美債收益率（%）",
+        title: "標普 500 股權風險溢價（Point-in-Time ERP）",
+        note: "歷史曲線採 FactSet 逐週真實 NTM EPS 對齊（零前視偏差）｜ 輸入框供當期情境模擬",
         guide: [
+          "<b>零前視偏差口徑</b>：歷史每一個交易日皆嚴格採用「當時最新一期」FactSet 真實 NTM EPS 計算，絕不用今日 EPS 反推過去。",
           "<b>ERP &lt; 0%</b>：股票盈利收益率低於無風險美債，權益安全緩衝極薄。",
-          "<b>0%–1.0%</b>：股市相對債市性價比偏低，宜防估值回撤。",
-          "<b>&gt; 2.5%</b>：股市相對債券具備顯著吸引力與安全邊際。"
+          "<b>0%–1.0%</b>：股市相對債市性價比偏低，宜防估值回撤；<b>&gt; 2.5%</b> 具備顯著安全邊際。"
         ],
         builder: "erp",
         hasEpsInput: true,
@@ -1110,7 +1112,7 @@
       },
       "rt-factset-eps": {
         title: "FactSet 標普 500 前瞻 P/E 與 NTM EPS",
-        note: "每週自動解析 FactSet Earnings Insight 官方 PDF",
+        note: "自動回溯解析 FactSet 官方週報 PDF（內建 ^GSPC 交叉核驗與 >5% 異常閘門）",
         guide: ["追蹤華爾街對未來 12 個月標普 500 盈利一致預期的上修／下修趨勢。"],
         builder: "factset_eps",
       },
@@ -1179,8 +1181,11 @@
       },
       "cr-oas": {
         title: "信用利差：高收益債 HY OAS 與投資級 IG OAS",
-        note: "虛線 3.5%（健康線）/ 5.0%（信用高壓警戒）",
-        guide: ["高收益債利差對企業違約風險最敏感，一旦加速走闊常早於股市見底前釋放警報。"],
+        note: "虛線 3.5% / 5.0% ｜ FRED 自 2026/04 起限近 3 年（本庫已啟用歷史增量歸檔）",
+        guide: [
+          "高收益債利差對企業違約風險最敏感，一旦加速走闊常早於股市見底前釋放警報。",
+          "FRED 官方自 2026 年 4 月起對所有 ICE BofA OAS 僅提供近 3 年滾動視窗；本管線每日自動合併歸檔至本地 CSV，後續歷史將持續累積不截斷。"
+        ],
         builder: "credit_spreads",
       },
       "cr-nfci": {
@@ -1225,7 +1230,7 @@
       },
       "vol-epu": {
         title: "美國經濟政策不確定性指數（EPU）",
-        note: "USEPUINDXD 日頻 + 30MA ｜ 虛線 100 / 150 / 200",
+        note: "USEPUINDXD 日頻 + 30MA ｜ 虛線 100 / 150 / 200（實戰宜看 30MA）",
         guide: ["大選、關稅、財政上限談判期間 30MA 突破 150–200 時，企業常延緩資本開支與雇傭。"],
         builder: "epu",
       },
@@ -1269,11 +1274,11 @@
         builder: "gold_oil",
       },
       "xa-dxy": {
-        title: "廣義美元指數（Nominal Broad USD / DXY）",
-        note: "全球金融條件總閘門（主源 FRED DTWEXBGS，自動備援 ICE DXY）",
+        title: "美聯儲廣義貿易加權美元指數（DTWEXBGS）",
+        note: "貿易加權口徑（含新興市場貨幣，非 ICE DXY；失聯時自動備援 ICE DXY）",
         guide: [
-          "<b>美元急升</b>：對全球非美流動性與美股跨國企業海外營收折算產生緊縮效應。",
-          "<b>避險微笑曲線</b>：極端鷹派加息或全球流動性危機時，美元呈現強避險走強。"
+          "<b>口徑說明</b>：FRED DTWEXBGS 納入新興市場貿易夥伴貨幣，點位中樞在 120 附近（不同於六大發達貨幣的 ICE DXY 約 100 附近），方向高度一致。",
+          "<b>美元急升</b>：對全球非美流動性與美股跨國企業海外營收折算產生緊縮效應。"
         ],
         builder: "dxy",
       },
@@ -1404,6 +1409,41 @@
       const shortL = map[label] || label;
       const md = dateStr && dateStr.length >= 10 ? dateStr.slice(5) : (dateStr || "");
       return `${shortL}(${md})`;
+    }
+
+    function buildClientPitErpFallback() {
+      const s = MACRO_DATA.series || {};
+      const fe = MACRO_DATA.factset_eps || {};
+      if (!fe.dates?.length || !s.spx?.dates?.length || !s.dgs10?.dates?.length) return null;
+
+      const firstDate = fe.dates[0];
+      const spxMap = new Map(s.spx.dates.map((d, i) => [d, s.spx.values[i]]));
+      const y10Map = new Map(s.dgs10.dates.map((d, i) => [d, s.dgs10.values[i]]));
+      const commonDates = s.spx.dates.filter(d => d >= firstDate && y10Map.has(d)).sort();
+
+      const outD = [], outY10 = [], outEy = [], outErp = [];
+      let fIdx = 0;
+      let curEps = null;
+      for (const d of commonDates) {
+        while (fIdx < fe.dates.length && fe.dates[fIdx] <= d) {
+          curEps = fe.ntm_eps[fIdx];
+          fIdx++;
+        }
+        const px = spxMap.get(d);
+        const y10 = y10Map.get(d);
+        if (curEps && px > 0 && y10 != null) {
+          const ey = (curEps / px) * 100.0;
+          outD.push(d);
+          outY10.push(y10);
+          outEy.push(Number(ey.toFixed(2)));
+          outErp.push(Number((ey - y10).toFixed(2)));
+        }
+      }
+      return {
+        dgs10: { dates: outD, values: outY10 },
+        ey: { dates: outD, values: outEy },
+        erp: { dates: outD, values: outErp },
+      };
     }
 
     function buildChartOption(builderName, isModal = false) {
@@ -1540,34 +1580,51 @@
       }
 
       if (builderName === "erp") {
-        const a = alignMultiSeries([s.spx, s.dgs10], m);
-        if (!a.dates.length) return { empty: "暫無標普 500 或 10Y 美債數據" };
-        const eyArr = [];
-        const erpArr = [];
-        for (let i = 0; i < a.dates.length; i++) {
-          const px = a.series[0][i];
-          const y10 = a.series[1][i];
-          if (px && px > 0 && y10 != null) {
-            const ey = (ACTIVE_EPS / px) * 100.0;
-            eyArr.push(Number(ey.toFixed(2)));
-            erpArr.push(Number((ey - y10).toFixed(2)));
-          } else {
-            eyArr.push(null);
-            erpArr.push(null);
-          }
+        // Strictly use Point-in-Time FactSet NTM EPS (zero look-ahead bias)
+        let dgsSrc = s.dgs10;
+        let eySrc = s.earnings_yield;
+        let erpSrc = s.erp;
+        if (!erpSrc?.dates?.length || !eySrc?.dates?.length) {
+          const fb = buildClientPitErpFallback();
+          if (!fb || !fb.erp.dates.length) return { empty: "暫無 FactSet 真實歷史 ERP 數據" };
+          dgsSrc = fb.dgs10;
+          eySrc = fb.ey;
+          erpSrc = fb.erp;
         }
+        // Clip dgs10 to start at the first available PIT ERP date
+        const firstPitDate = erpSrc.dates[0];
+        const clippedDgs10 = {
+          dates: (dgsSrc?.dates || []).filter(d => d >= firstPitDate),
+          values: (dgsSrc?.dates || []).reduce((acc, d, idx) => { if (d >= firstPitDate) acc.push(dgsSrc.values[idx]); return acc; }, []),
+        };
+        const a = alignMultiSeries([clippedDgs10, eySrc, erpSrc], m);
+        if (!a.dates.length) return { empty: "暫無標普 500 歷史 ERP 數據" };
+
+        const markLines = [{ yAxis: 0, lineStyle: { color: "#94a3b8", type: "dashed" } }];
+        const pxLatest = s.spx?.latest;
+        const y10Latest = s.dgs10?.latest;
+        if (pxLatest && y10Latest != null && Math.abs(ACTIVE_EPS - LATEST_FACTSET_EPS) > 0.1) {
+          const simErp = Number(((ACTIVE_EPS / pxLatest) * 100.0 - y10Latest).toFixed(2));
+          markLines.push({
+            yAxis: simErp,
+            name: "模擬當期",
+            lineStyle: { color: "#f59e0b", width: 1.8, type: "dashed" },
+            label: { formatter: `模擬當期 ${simErp >= 0 ? "+" : ""}${simErp}%`, color: "#f59e0b", fontSize: 11.5 },
+          });
+        }
+
         const opt = baseOption([{ name: "收益率 %", fmt: "{value}%" }, { name: "ERP %", fmt: "{value}%" }], isModal);
         opt.xAxis.data = a.dates;
         opt.series = [
-          { name: "10Y 美債", type: "line", yAxisIndex: 0, showSymbol: false, lineStyle: { width: 2, color: "#ef4444" }, data: a.series[1] },
-          { name: "標普盈利收益率", type: "line", yAxisIndex: 0, showSymbol: false, lineStyle: { width: 2, type: "dashed", color: "#22c55e" }, data: eyArr },
+          { name: "10Y 美債", type: "line", yAxisIndex: 0, showSymbol: false, lineStyle: { width: 2, color: "#ef4444" }, data: a.series[0] },
+          { name: "標普真實盈利收益率 (PIT)", type: "line", yAxisIndex: 0, showSymbol: false, lineStyle: { width: 2, type: "dashed", color: "#22c55e" }, data: a.series[1] },
           {
-            name: "ERP 利差",
+            name: "真實 ERP 利差 (PIT)",
             type: "bar",
             yAxisIndex: 1,
             itemStyle: { opacity: 0.45 },
-            data: erpArr.map(v => ({ value: v, itemStyle: { color: (v ?? 0) >= 0 ? "#38bdf8" : "#f97316" } })),
-            markLine: { silent: true, symbol: "none", lineStyle: { color: "#94a3b8", type: "dashed" }, data: [{ yAxis: 0 }] },
+            data: a.series[2].map(v => ({ value: v, itemStyle: { color: (v ?? 0) >= 0 ? "#38bdf8" : "#f97316" } })),
+            markLine: { silent: true, symbol: "none", data: markLines },
           },
         ];
         return opt;
@@ -1592,8 +1649,8 @@
         const opt = baseOption([{ name: "Fwd P/E (x)" }, { name: "NTM EPS ($)" }], isModal);
         opt.xAxis.data = fe.dates;
         opt.series = [
-          { name: "Forward P/E (x)", type: "line", yAxisIndex: 0, symbolSize: 6, lineStyle: { width: 2.3, color: "#f59e0b" }, data: fe.forward_pe || [] },
-          { name: "NTM EPS ($)", type: "line", yAxisIndex: 1, symbolSize: 6, lineStyle: { width: 2.3, color: "#22c55e" }, data: fe.ntm_eps || [] },
+          { name: "Forward P/E (x)", type: "line", yAxisIndex: 0, symbolSize: 5, lineStyle: { width: 2.3, color: "#f59e0b" }, data: fe.forward_pe || [] },
+          { name: "NTM EPS ($)", type: "line", yAxisIndex: 1, symbolSize: 5, lineStyle: { width: 2.3, color: "#22c55e" }, data: fe.ntm_eps || [] },
         ];
         return opt;
       }
@@ -1966,7 +2023,7 @@
       if (builderName === "dxy") {
         const f = filterByMonths(s.dxy?.dates, s.dxy?.values, m);
         if (!f.dates.length) return { empty: "暫無美元指數數據" };
-        const srcLabel = MACRO_DATA?.meta?.dxy_source || "廣義美元指數 DTWEXBGS";
+        const srcLabel = MACRO_DATA?.meta?.dxy_source || "FRED DTWEXBGS (廣義貿易加權美元)";
         const opt = baseOption([{ name: "指數點位" }], isModal);
         opt.xAxis.data = f.dates;
         opt.series = [{
@@ -2188,8 +2245,8 @@
         if (meta.hasEpsInput) {
           extraControls = `
             <div class="inline-ctrl">
-              <label for="erp-eps-input"><b>NTM EPS ($)：</b></label>
-              <input type="number" id="erp-eps-input" step="1" min="150" max="600" value="${ACTIVE_EPS.toFixed(1)}" />
+              <label for="erp-eps-input"><b>當期情境 NTM EPS ($)：</b></label>
+              <input type="number" id="erp-eps-input" step="1" min="150" max="700" value="${ACTIVE_EPS.toFixed(1)}" />
               <span id="erp-live-stats" style="color:var(--muted)"></span>
             </div>
           `;
@@ -2271,7 +2328,8 @@
         const ey = (ACTIVE_EPS / px) * 100.0;
         const pe = px / ACTIVE_EPS;
         const erp = ey - y10;
-        el.textContent = `Fwd P/E: ${pe.toFixed(1)}x ｜ 盈利收益率: ${ey.toFixed(2)}% ｜ ERP: ${erp >= 0 ? "+" : ""}${erp.toFixed(2)}%`;
+        const isSim = Math.abs(ACTIVE_EPS - LATEST_FACTSET_EPS) > 0.1;
+        el.textContent = `${isSim ? "[模擬] " : ""}Fwd P/E: ${pe.toFixed(1)}x ｜ 盈利收益率: ${ey.toFixed(2)}% ｜ ERP: ${erp >= 0 ? "+" : ""}${erp.toFixed(2)}%`;
       }
     }
 
@@ -2344,13 +2402,11 @@
       const y10 = s.dgs10?.latest;
       const erp = px && y10 != null ? (ACTIVE_EPS / px) * 100.0 - y10 : null;
 
-      // CICC quadrant status
       const ciccItems = MACRO_DATA.cicc_quadrant?.items || [];
       const q1Cnt = ciccItems.filter(it => it.q_code === "Q1").length;
       const q3Cnt = ciccItems.filter(it => it.q_code === "Q3").length;
       const allocStatus = q3Cnt >= 12 ? "red" : (q3Cnt >= 8 || (ciccItems.length > 0 && q1Cnt <= 2)) ? "yellow" : "green";
 
-      // Cross-asset status (Copper/Gold & HYG/TLT vs 50MA + Gold/Oil)
       const cgBelow = s.copper_gold?.latest != null && s.copper_gold_ma50?.latest != null && s.copper_gold.latest < s.copper_gold_ma50.latest;
       const htBelow = s.hyg_tlt?.latest != null && s.hyg_tlt_ma50?.latest != null && s.hyg_tlt.latest < s.hyg_tlt_ma50.latest;
       const goHigh = (s.gold_oil?.latest ?? 0) >= 30;
@@ -2553,6 +2609,7 @@
     function applyDataToUI(forceRerender = false) {
       const latestEps = MACRO_DATA.factset_eps?.latest?.ntm_eps;
       if (latestEps && Number.isFinite(latestEps)) {
+        LATEST_FACTSET_EPS = latestEps;
         ACTIVE_EPS = latestEps;
         const epsEl = document.getElementById("erp-eps-input");
         if (epsEl) epsEl.value = latestEps.toFixed(1);
@@ -2568,7 +2625,7 @@
     }
 
     async function loadMacroDataFast() {
-      const CACHE_NAME = "macro-dashboard-data-v2";
+      const CACHE_NAME = "macro-dashboard-data-v3";
       let cache = null;
       let cachedData = null;
 
@@ -2723,7 +2780,7 @@
         const banner = document.getElementById("status-banner");
         banner.style.display = "block";
         banner.textContent =
-          "尚未偵測到 docs/data/macro_data.json（首次 GitHub Actions 尚未執行完成）。請先前往倉庫 Actions 頁面手動觸發一次 Update Macro Dashboard Data 工作流，等待約 2–3 分鐘變綠後重新整理本頁。";
+          "尚未偵測到 docs/data/macro_data.json（首次 GitHub Actions 尚未執行完成）。請先前往倉庫 Actions 頁面手動觸發一次 Update Macro Dashboard Data 工作流，等待約 2–4 分鐘變綠後重新整理本頁。";
         document.getElementById("meta-updated").textContent = `等待首次數據 (${err.message})`;
       }
     }
