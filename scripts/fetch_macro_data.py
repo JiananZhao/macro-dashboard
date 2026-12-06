@@ -1,9 +1,10 @@
 """
-US Macro Economy, Market Liquidity & CICC Quadrant Data Pipeline (Fast & Resilient)
+US Macro Economy, Market Liquidity & CICC Quadrant Data Pipeline (Verified & Point-in-Time)
 Fetches 35 official FRED macro series, US Treasury daily yield curves, FactSet
-S&P 500 Earnings Insight, Yahoo Finance cross-asset series, SqueezeMetrics DIX,
-CNN Fear & Greed, S&P 500 market breadth (20/50/60/200MA), and CICC 23-asset
-Win-Rate vs Odds quadrant. Exports docs/data/macro_data.json + docs/data/health.json.
+S&P 500 Earnings Insight (with 2.5-year backfill, SPX cross-check & >5% outlier gate),
+Yahoo Finance cross-asset series, SqueezeMetrics DIX, CNN Fear & Greed, S&P 500 market
+breadth (20/50/60/200MA with gap backfill), and CICC 23-asset Win-Rate vs Odds quadrant.
+Exports docs/data/macro_data.json + docs/data/health.json.
 """
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -47,6 +48,7 @@ EPS_CSV = os.path.join(DATA_DIR, "sp500_ntm_eps.csv")
 BREADTH_CSV = os.path.join(DATA_DIR, "market_breadth.csv")
 CNN_FGI_CSV = os.path.join(DATA_DIR, "cnn_fgi.csv")
 DIX_CSV = os.path.join(DATA_DIR, "dix.csv")
+CREDIT_CSV = os.path.join(DATA_DIR, "credit_spreads.csv")
 
 SEED_BASE_URL = "https://raw.githubusercontent.com/JiananZhao/html/master"
 
@@ -145,7 +147,7 @@ def get_retry_session(total_retries: int = 3, backoff_factor: float = 1.0) -> re
         status_forcelist=[429, 500, 502, 503, 504],
         raise_on_status=False,
     )
-    adapter = HTTPAdapter(max_retries=retries, pool_connections=10, pool_maxsize=10)
+    adapter = HTTPAdapter(max_retries=retries, pool_connections=12, pool_maxsize=12)
     session.mount("http://", adapter)
     session.mount("https://", adapter)
     return session
@@ -180,19 +182,19 @@ def clean_float(val, digits: int = 2):
 def series_to_payload(df: pd.DataFrame, date_col: str, val_col: str, digits: int = 2) -> dict:
     """Convert a two-column DataFrame into compact parallel arrays + latest summary."""
     if df is None or df.empty or date_col not in df.columns or val_col not in df.columns:
-        return {"dates": [], "values": [], "latest": None, "prev": None, "latest_date": None}
+        return {"dates": [], "values": [], "latest": None, "prev": None, "latest_date": None, "first_date": None}
 
     sub = df[[date_col, val_col]].dropna().copy()
     sub = sub.sort_values(date_col).drop_duplicates(subset=[date_col], keep="last")
     if sub.empty:
-        return {"dates": [], "values": [], "latest": None, "prev": None, "latest_date": None}
+        return {"dates": [], "values": [], "latest": None, "prev": None, "latest_date": None, "first_date": None}
 
     dates = pd.to_datetime(sub[date_col]).dt.strftime("%Y-%m-%d").tolist()
     values = [clean_float(v, digits) for v in sub[val_col].tolist()]
 
     paired = [(d, v) for d, v in zip(dates, values) if v is not None]
     if not paired:
-        return {"dates": [], "values": [], "latest": None, "prev": None, "latest_date": None}
+        return {"dates": [], "values": [], "latest": None, "prev": None, "latest_date": None, "first_date": None}
 
     out_dates = [p[0] for p in paired]
     out_vals = [p[1] for p in paired]
@@ -202,6 +204,7 @@ def series_to_payload(df: pd.DataFrame, date_col: str, val_col: str, digits: int
         "latest": out_vals[-1],
         "prev": out_vals[-2] if len(out_vals) >= 2 else None,
         "latest_date": out_dates[-1],
+        "first_date": out_dates[0],
     }
 
 
@@ -256,48 +259,6 @@ def fetch_fred_series(series_id: str, start_date: str) -> pd.DataFrame:
     return pd.DataFrame(columns=["date", "value"])
 
 
-def fetch_all_fred_parallel() -> dict:
-    """Fetch all configured FRED series with polite concurrency (3 workers) + retry pass for any misses."""
-    results = {}
-
-    def _task(key, cfg):
-        series_id, start_date, transform, _digits = cfg
-        time.sleep(0.15)
-        df_raw = fetch_fred_series(series_id, start_date)
-        if key == "reserves" and df_raw.empty:
-            df_raw = fetch_fred_series("WRESBAL", start_date)
-        return key, apply_transform(df_raw, transform)
-
-    log(f"[FRED] Fetching {len(FRED_SERIES_CONFIG)} series (3 workers, polite pacing)...")
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        futures = {pool.submit(_task, k, cfg): k for k, cfg in FRED_SERIES_CONFIG.items()}
-        for fut in as_completed(futures):
-            k = futures[fut]
-            try:
-                key, df_proc = fut.result(timeout=60)
-                results[key] = df_proc
-            except Exception as exc:
-                log(f"[WARN] FRED task {k} exception: {exc}")
-                results[k] = pd.DataFrame(columns=["date", "value"])
-
-    # Sequential second-chance retry for any series that failed due to transient throttling
-    missing_keys = [k for k, df in results.items() if df is None or df.empty]
-    if missing_keys:
-        log(f"[FRED] Retrying {len(missing_keys)} missing series sequentially: {missing_keys}")
-        for k in missing_keys:
-            time.sleep(0.8)
-            series_id, start_date, transform, _digits = FRED_SERIES_CONFIG[k]
-            df_raw = fetch_fred_series(series_id, start_date)
-            if k == "reserves" and df_raw.empty:
-                df_raw = fetch_fred_series("WRESBAL", start_date)
-            results[k] = apply_transform(df_raw, transform)
-
-    ok_cnt = sum(1 for v in results.values() if v is not None and not v.empty)
-    still_missing = [k for k, v in results.items() if v is None or v.empty]
-    log(f"[FRED] Completed: {ok_cnt}/{len(FRED_SERIES_CONFIG)} series populated (missing: {still_missing})")
-    return results
-
-
 def apply_transform(df: pd.DataFrame, transform: str) -> pd.DataFrame:
     """Apply unit normalization or YoY/MoM calculation."""
     if df.empty:
@@ -322,6 +283,89 @@ def apply_transform(df: pd.DataFrame, transform: str) -> pd.DataFrame:
         out["value"] = out["value"].diff(1)
         out = out.dropna()
     return out
+
+
+def fetch_all_fred_parallel() -> dict:
+    """Fetch all configured FRED series with polite concurrency (3 workers) + retry pass."""
+    results = {}
+
+    def _task(key, cfg):
+        series_id, start_date, transform, _digits = cfg
+        time.sleep(0.15)
+        df_raw = fetch_fred_series(series_id, start_date)
+        if key == "reserves" and df_raw.empty:
+            df_raw = fetch_fred_series("WRESBAL", start_date)
+        return key, apply_transform(df_raw, transform)
+
+    log(f"[FRED] Fetching {len(FRED_SERIES_CONFIG)} series (3 workers, polite pacing)...")
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futures = {pool.submit(_task, k, cfg): k for k, cfg in FRED_SERIES_CONFIG.items()}
+        for fut in as_completed(futures):
+            k = futures[fut]
+            try:
+                key, df_proc = fut.result(timeout=60)
+                results[key] = df_proc
+            except Exception as exc:
+                log(f"[WARN] FRED task {k} exception: {exc}")
+                results[k] = pd.DataFrame(columns=["date", "value"])
+
+    missing_keys = [k for k, df in results.items() if df is None or df.empty]
+    if missing_keys:
+        log(f"[FRED] Retrying {len(missing_keys)} missing series sequentially: {missing_keys}")
+        for k in missing_keys:
+            time.sleep(0.8)
+            series_id, start_date, transform, _digits = FRED_SERIES_CONFIG[k]
+            df_raw = fetch_fred_series(series_id, start_date)
+            if k == "reserves" and df_raw.empty:
+                df_raw = fetch_fred_series("WRESBAL", start_date)
+            results[k] = apply_transform(df_raw, transform)
+
+    ok_cnt = sum(1 for v in results.values() if v is not None and not v.empty)
+    still_missing = [k for k, v in results.items() if v is None or v.empty]
+    log(f"[FRED] Completed: {ok_cnt}/{len(FRED_SERIES_CONFIG)} series populated (missing: {still_missing})")
+    return results
+
+
+def persist_credit_spreads(hy_df: pd.DataFrame, ig_df: pd.DataFrame):
+    """Persist ICE BofA HY/IG OAS locally so history keeps growing beyond FRED's rolling 3-year window."""
+    existing = pd.DataFrame(columns=["date", "hy_oas", "ig_oas"])
+    if os.path.exists(CREDIT_CSV):
+        try:
+            existing = pd.read_csv(CREDIT_CSV)
+            existing["date"] = pd.to_datetime(existing["date"], errors="coerce")
+            existing = existing.dropna(subset=["date"])
+        except Exception as exc:
+            log(f"[WARN] Could not read {CREDIT_CSV}: {exc}")
+
+    fresh = pd.DataFrame(columns=["date", "hy_oas", "ig_oas"])
+    if hy_df is not None and not hy_df.empty:
+        h = hy_df.rename(columns={"value": "hy_oas"})
+        fresh = h
+    if ig_df is not None and not ig_df.empty:
+        g = ig_df.rename(columns={"value": "ig_oas"})
+        fresh = pd.merge(fresh, g, on="date", how="outer") if not fresh.empty else g
+
+    for col in ("hy_oas", "ig_oas"):
+        if col not in fresh.columns:
+            fresh[col] = np.nan
+
+    if not fresh.empty and not existing.empty:
+        combined = pd.concat([existing[["date", "hy_oas", "ig_oas"]], fresh[["date", "hy_oas", "ig_oas"]]], ignore_index=True)
+        combined = combined.sort_values("date").groupby("date", as_index=False).last()
+    elif not fresh.empty:
+        combined = fresh[["date", "hy_oas", "ig_oas"]].sort_values("date").reset_index(drop=True)
+    else:
+        combined = existing[["date", "hy_oas", "ig_oas"]].sort_values("date").reset_index(drop=True)
+
+    if not combined.empty:
+        save_df = combined.copy()
+        save_df["date"] = pd.to_datetime(save_df["date"]).dt.strftime("%Y-%m-%d")
+        save_df.to_csv(CREDIT_CSV, index=False)
+        log(f"[CREDIT] Persisted HY/IG OAS archive: {len(combined)} days ({save_df['date'].iloc[0]} -> {save_df['date'].iloc[-1]})")
+
+    out_hy = combined[["date", "hy_oas"]].dropna().rename(columns={"hy_oas": "value"}).reset_index(drop=True)
+    out_ig = combined[["date", "ig_oas"]].dropna().rename(columns={"ig_oas": "value"}).reset_index(drop=True)
+    return out_hy, out_ig
 
 
 def compute_yoy_auto(df: pd.DataFrame) -> pd.DataFrame:
@@ -407,6 +451,43 @@ def compute_risk_neutral_rate(dgs10_df: pd.DataFrame, tp_df: pd.DataFrame) -> pd
     merged = pd.merge(a, b, on="date", how="inner")
     merged["value"] = merged["dgs10"] - merged["tp"]
     return merged[["date", "value"]].reset_index(drop=True)
+
+
+def compute_pit_erp(spx_df: pd.DataFrame, dgs10_df: pd.DataFrame, factset_df: pd.DataFrame):
+    """
+    Compute strict Point-in-Time historical S&P 500 Forward Earnings Yield & ERP
+    using only real historical FactSet NTM EPS (zero backward extrapolation / look-ahead bias).
+    """
+    empty = pd.DataFrame(columns=["date", "value"])
+    if spx_df.empty or dgs10_df.empty or factset_df is None or factset_df.empty:
+        return empty, empty, empty
+
+    fs = factset_df[["date", "ntm_eps"]].copy()
+    fs["date"] = pd.to_datetime(fs["date"], errors="coerce")
+    fs["ntm_eps"] = pd.to_numeric(fs["ntm_eps"], errors="coerce")
+    fs = fs.dropna().sort_values("date").drop_duplicates(subset=["date"], keep="last")
+    if fs.empty:
+        return empty, empty, empty
+
+    first_fs_date = fs["date"].min()
+    a = spx_df.sort_values("date").rename(columns={"value": "spx"})
+    b = dgs10_df.sort_values("date").rename(columns={"value": "dgs10"})
+    market = pd.merge(a, b, on="date", how="inner")
+    market = market[market["date"] >= first_fs_date].sort_values("date")
+    if market.empty:
+        return empty, empty, empty
+
+    merged = pd.merge_asof(market, fs, on="date", direction="backward").dropna(subset=["spx", "dgs10", "ntm_eps"])
+    merged = merged[merged["spx"] > 0].copy()
+    merged["ey"] = (merged["ntm_eps"] / merged["spx"]) * 100.0
+    merged["erp"] = merged["ey"] - merged["dgs10"]
+    merged["fpe"] = merged["spx"] / merged["ntm_eps"]
+
+    ey_df = merged[["date", "ey"]].rename(columns={"ey": "value"}).reset_index(drop=True)
+    erp_df = merged[["date", "erp"]].rename(columns={"erp": "value"}).reset_index(drop=True)
+    fpe_df = merged[["date", "fpe"]].rename(columns={"fpe": "value"}).reset_index(drop=True)
+    log(f"[ERP] Point-in-Time ERP computed: {len(erp_df)} trading days ({erp_df['date'].iloc[0].strftime('%Y-%m-%d')} -> {erp_df['date'].iloc[-1].strftime('%Y-%m-%d')})")
+    return ey_df, erp_df, fpe_df
 
 
 def extract_close_df(raw: pd.DataFrame, symbols: list) -> pd.DataFrame:
@@ -573,88 +654,190 @@ def update_treasury_yield_curve(session: requests.Session) -> dict:
     return {"tenors": tenors, "snapshots": snapshots}
 
 
-def update_factset_ntm_eps(session: requests.Session, spx_df: pd.DataFrame) -> dict:
-    """Fetch recent FactSet Earnings Insight weekly PDFs for S&P 500 Forward P/E & NTM EPS."""
+def scrub_factset_outliers(df: pd.DataFrame, spx_series: pd.Series) -> pd.DataFrame:
+    """Remove regex mis-parses using SPX cross-validation and >5% single-week V-spike gate."""
+    if df is None or df.empty:
+        return pd.DataFrame(columns=["date", "forward_pe", "spx_price", "ntm_eps", "source"])
+
+    clean = df.copy()
+    clean["date"] = pd.to_datetime(clean["date"], errors="coerce")
+    for col in ("forward_pe", "spx_price", "ntm_eps"):
+        clean[col] = pd.to_numeric(clean[col], errors="coerce")
+    clean = clean.dropna(subset=["date", "forward_pe", "spx_price", "ntm_eps"])
+    clean = clean[(clean["forward_pe"] >= 10.0) & (clean["forward_pe"] <= 35.0)]
+    clean = clean.drop_duplicates(subset=["date"], keep="last").sort_values("date").reset_index(drop=True)
+
+    # 1. Cross-validate spx_price against actual ^GSPC close in [date - 4d, date]
+    if spx_series is not None and not spx_series.empty:
+        keep_mask = []
+        for _, row in clean.iterrows():
+            dt = row["date"]
+            window = spx_series.loc[(spx_series.index >= dt - pd.Timedelta(days=5)) & (spx_series.index <= dt)]
+            if not window.empty:
+                actual_px = float(window.iloc[-1])
+                dev = abs(float(row["spx_price"]) - actual_px) / actual_px
+                if dev > 0.03:
+                    log(f"[FACTSET][GATE] Dropping {dt.strftime('%Y-%m-%d')}: PDF SPX={row['spx_price']:.2f} deviates {dev*100:.1f}% from ^GSPC={actual_px:.2f}")
+                    keep_mask.append(False)
+                    continue
+            keep_mask.append(True)
+        clean = clean[keep_mask].reset_index(drop=True)
+
+    # 2. >5% weekly jump / V-spike outlier gate
+    if len(clean) >= 3:
+        keep_idx = []
+        vals = clean["ntm_eps"].tolist()
+        dts = clean["date"].tolist()
+        for i in range(len(clean)):
+            v = vals[i]
+            if 0 < i < len(clean) - 1:
+                prev_v, next_v = vals[i - 1], vals[i + 1]
+                # Neighbor consistency check (catches single-week regex glitches like 427 -> 377 -> 426)
+                mid_ref = 0.5 * (prev_v + next_v)
+                gap_days = (dts[i + 1] - dts[i - 1]).days
+                if gap_days <= 35 and mid_ref > 0 and abs(v - mid_ref) / mid_ref > 0.05:
+                    log(f"[FACTSET][GATE] Dropping >5% V-outlier on {dts[i].strftime('%Y-%m-%d')}: NTM EPS=${v:.2f} vs neighbors (${prev_v:.2f}, ${next_v:.2f})")
+                    continue
+            elif i == len(clean) - 1:
+                prev_v = vals[i - 1]
+                gap_days = (dts[i] - dts[i - 1]).days
+                if gap_days <= 14 and prev_v > 0 and abs(v - prev_v) / prev_v > 0.05:
+                    log(f"[FACTSET][GATE] Dropping >5% latest-week jump on {dts[i].strftime('%Y-%m-%d')}: NTM EPS=${v:.2f} vs prev ${prev_v:.2f}")
+                    continue
+            keep_idx.append(i)
+        clean = clean.iloc[keep_idx].reset_index(drop=True)
+
+    clean["date"] = clean["date"].dt.strftime("%Y-%m-%d")
+    return clean
+
+
+def update_factset_ntm_eps(session: requests.Session, spx_df: pd.DataFrame):
+    """
+    Backfill ~2.5 years of real weekly FactSet Earnings Insight PDFs in parallel,
+    cross-verify SPX closing prices against ^GSPC, and enforce a >5% outlier gate.
+    Returns (payload_dict, clean_dataframe).
+    """
     try_seed_csv(EPS_CSV, "sp500_ntm_eps.csv", session)
+    spx_series = pd.Series(dtype=float)
+    if spx_df is not None and not spx_df.empty:
+        spx_series = spx_df.set_index(pd.to_datetime(spx_df["date"]))["value"].sort_index()
+
     if os.path.exists(EPS_CSV):
-        df_existing = pd.read_csv(EPS_CSV)
-        lookback_weeks = 4
+        df_existing = scrub_factset_outliers(pd.read_csv(EPS_CSV), spx_series)
     else:
         df_existing = pd.DataFrame(columns=["date", "forward_pe", "spx_price", "ntm_eps", "source"])
-        lookback_weeks = 8
+
+    # Backfill 135 weeks (~2.6 years) until we have >= 60 clean weekly points; then incremental 6 weeks
+    need_backfill = len(df_existing) < 60
+    lookback_weeks = 135 if need_backfill else 6
 
     existing_dates = set(df_existing["date"].astype(str).tolist()) if not df_existing.empty else set()
     today = datetime.date.today()
     offset = (today.weekday() - 4) % 7
     latest_friday = today - datetime.timedelta(days=offset)
-    fridays = [latest_friday - datetime.timedelta(weeks=i) for i in range(lookback_weeks)]
+    target_fridays = [latest_friday - datetime.timedelta(weeks=i) for i in range(lookback_weeks)]
+    missing_fridays = [fri for fri in target_fridays if fri.strftime("%Y-%m-%d") not in existing_dates]
 
-    spx_lookup = {}
-    if spx_df is not None and not spx_df.empty:
-        for d, v in zip(pd.to_datetime(spx_df["date"]).dt.strftime("%Y-%m-%d"), spx_df["value"]):
-            spx_lookup[d] = float(v)
+    def fetch_single_week(fri: datetime.date):
+        local_sess = get_retry_session(total_retries=1, backoff_factor=0.3)
+        # Try Friday first; if holiday (e.g. Good Friday), fallback to Thursday
+        candidates = [fri, fri - datetime.timedelta(days=1)]
+        for cand in candidates:
+            url = FACTSET_PDF_TEMPLATE.format(mmddyy=cand.strftime("%m%d%y"))
+            try:
+                resp = local_sess.get(url, headers=BROWSER_HEADERS, timeout=(4, 10))
+                if resp.status_code != 200 or len(resp.content) < 5000:
+                    continue
+                reader = PdfReader(io.BytesIO(resp.content))
+                forward_pe = None
+                spx_price = None
+                for page in reader.pages[:18]:
+                    text = page.extract_text() or ""
+                    if not forward_pe:
+                        m_pe = re.search(
+                            r"forward\s*12\s*[-– ]\s*month\s*P/E\s*ratio\s*[\w\s\(\),]*?is\s*(\d+\.\d+)",
+                            text,
+                            re.IGNORECASE,
+                        )
+                        if m_pe:
+                            val_pe = float(m_pe.group(1))
+                            if 10.0 <= val_pe <= 35.0:
+                                forward_pe = val_pe
+                    if not spx_price:
+                        # Prefer the exact valuation sentence closing price
+                        m_px = re.search(r"closing\s*price\s*of\s*([\d,]+\.\d+)", text, re.IGNORECASE)
+                        if m_px:
+                            spx_price = float(m_px.group(1).replace(",", ""))
+                    if forward_pe and spx_price:
+                        break
+
+                if not forward_pe:
+                    continue
+
+                # Cross-validate SPX price against Yahoo Finance ^GSPC close in [cand - 4d, cand]
+                ts_cand = pd.Timestamp(cand)
+                actual_px = None
+                if not spx_series.empty:
+                    win = spx_series.loc[(spx_series.index >= ts_cand - pd.Timedelta(days=4)) & (spx_series.index <= ts_cand)]
+                    if not win.empty:
+                        # FactSet Friday report uses Thursday's closing price when cand is Friday
+                        if cand.weekday() == 4 and len(win) >= 2 and win.index[-1] == ts_cand:
+                            actual_px = float(win.iloc[-2])
+                        else:
+                            actual_px = float(win.iloc[-1])
+
+                if actual_px is not None:
+                    if spx_price is None or abs(spx_price - actual_px) / actual_px > 0.025:
+                        spx_price = round(actual_px, 2)
+
+                if forward_pe and spx_price:
+                    return {
+                        "date": cand.strftime("%Y-%m-%d"),
+                        "forward_pe": round(forward_pe, 2),
+                        "spx_price": round(spx_price, 2),
+                        "ntm_eps": round(spx_price / forward_pe, 2),
+                        "source": "FactSet Earnings Insight",
+                    }
+            except Exception:
+                continue
+        return None
 
     new_rows = []
-    for fri in fridays:
-        iso_date = fri.strftime("%Y-%m-%d")
-        if iso_date in existing_dates:
-            continue
-        url = FACTSET_PDF_TEMPLATE.format(mmddyy=fri.strftime("%m%d%y"))
-        try:
-            resp = session.get(url, headers=BROWSER_HEADERS, timeout=(5, 10))
-            if resp.status_code != 200:
-                continue
-            reader = PdfReader(io.BytesIO(resp.content))
-            forward_pe = None
-            spx_price = None
-            for page in reader.pages[:20]:
-                text = page.extract_text() or ""
-                if not forward_pe:
-                    m_pe = re.search(
-                        r"forward\s*12\s*[-– ]\s*month\s*P/E\s*ratio\s*[\w\s\(\)]*?is\s*(\d+\.\d+)",
-                        text,
-                        re.IGNORECASE,
-                    )
-                    if m_pe:
-                        forward_pe = float(m_pe.group(1))
-                if not spx_price:
-                    m_px = re.search(r"closing\s*price\s*of\s*([\d,]+\.\d+)", text, re.IGNORECASE)
-                    if m_px:
-                        spx_price = float(m_px.group(1).replace(",", ""))
-                if forward_pe and spx_price:
+    if missing_fridays:
+        log(f"[FACTSET] Fetching {len(missing_fridays)} weekly PDFs ({'2.5y backfill' if need_backfill else 'incremental'}, 6 workers, 75s cap)...")
+        t0 = time.monotonic()
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futs = {pool.submit(fetch_single_week, fri): fri for fri in missing_fridays}
+            for fut in as_completed(futs):
+                if time.monotonic() - t0 > 75.0:
+                    log("[WARN] FactSet backfill hit 75s budget; saving fetched rows so far")
                     break
-
-            if forward_pe and not spx_price:
-                spx_price = spx_lookup.get(iso_date)
-
-            if forward_pe and spx_price:
-                ntm_eps = round(spx_price / forward_pe, 2)
-                new_rows.append({
-                    "date": iso_date,
-                    "forward_pe": forward_pe,
-                    "spx_price": spx_price,
-                    "ntm_eps": ntm_eps,
-                    "source": "FactSet Earnings Insight",
-                })
-                log(f"[FACTSET] {iso_date}: Forward P/E={forward_pe}x, NTM EPS=${ntm_eps}")
-        except Exception as exc:
-            log(f"[WARN] FactSet parse error ({iso_date}): {exc}")
+                try:
+                    res = fut.result(timeout=18)
+                    if res:
+                        new_rows.append(res)
+                except Exception:
+                    pass
+        log(f"[FACTSET] Parsed {len(new_rows)} new weekly FactSet reports")
 
     if new_rows:
         df_combined = pd.concat([df_existing, pd.DataFrame(new_rows)], ignore_index=True)
-        df_combined = df_combined.drop_duplicates(subset=["date"], keep="last").sort_values("date").reset_index(drop=True)
-        df_combined.to_csv(EPS_CSV, index=False)
     else:
-        df_combined = df_existing.sort_values("date").reset_index(drop=True) if not df_existing.empty else df_existing
+        df_combined = df_existing.copy()
+
+    df_combined = scrub_factset_outliers(df_combined, spx_series)
+    if not df_combined.empty:
+        df_combined.to_csv(EPS_CSV, index=False)
+        log(f"[FACTSET] Saved clean sp500_ntm_eps.csv: {len(df_combined)} weeks ({df_combined['date'].iloc[0]} -> {df_combined['date'].iloc[-1]})")
 
     if df_combined.empty:
-        return {"dates": [], "forward_pe": [], "ntm_eps": [], "spx_price": [], "latest": None}
+        return {"dates": [], "forward_pe": [], "ntm_eps": [], "spx_price": [], "latest": None}, df_combined
 
     dates = df_combined["date"].astype(str).tolist()
     fpe = [clean_float(x, 2) for x in df_combined["forward_pe"].tolist()]
     eps = [clean_float(x, 2) for x in df_combined["ntm_eps"].tolist()]
     spx = [clean_float(x, 2) for x in df_combined["spx_price"].tolist()]
-    return {
+    payload = {
         "dates": dates,
         "forward_pe": fpe,
         "ntm_eps": eps,
@@ -666,6 +849,7 @@ def update_factset_ntm_eps(session: requests.Session, spx_df: pd.DataFrame) -> d
             "spx_price": spx[-1],
         },
     }
+    return payload, df_combined
 
 
 def update_cnn_fear_greed(session: requests.Session) -> dict:
@@ -757,7 +941,7 @@ def update_dix_data(session: requests.Session) -> dict:
                     )
                     df_combined.to_csv(DIX_CSV, index=False)
                     df_existing = df_combined
-                    log(f"[DIX] Updated ({len(df_existing)} rows)")
+                    log(f"[DIX] Updated ({len(df_existing)} rows, latest {df_existing['date'].iloc[-1]})")
     except Exception as exc:
         log(f"[WARN] DIX fetch error: {exc}")
 
@@ -852,22 +1036,32 @@ def load_seeded_breadth(session: requests.Session) -> pd.DataFrame:
 
 
 def update_market_breadth(session: requests.Session) -> dict:
-    """Compute S&P 500 market breadth (% > 20/50/60/200MA) using fast threaded batches with a 100s budget."""
+    """Compute S&P 500 market breadth (% > 20/50/60/200MA) and automatically patch historical gaps."""
     df_existing = load_seeded_breadth(session)
     tickers = fetch_sp500_symbols(session)
 
+    # Detect whether 60MA or 2025 summer 50/200MA gaps still need one-time backfill
+    need_gap_patch = False
+    if df_existing.empty:
+        need_gap_patch = True
+    else:
+        recent_2y = df_existing[df_existing["date"] >= (datetime.date.today() - datetime.timedelta(days=700)).strftime("%Y-%m-%d")]
+        if recent_2y.empty or recent_2y["pct_above_60d"].isna().sum() > 20 or recent_2y["pct_above_200d"].isna().sum() > 5:
+            need_gap_patch = True
+
     if tickers:
-        has_history = len(df_existing) >= 200
-        lookback_days = 320 if has_history else 460
+        lookback_days = 1050 if need_gap_patch else 320
+        budget_sec = 140.0 if need_gap_patch else 100.0
         start_str = (datetime.date.today() - datetime.timedelta(days=lookback_days)).strftime("%Y-%m-%d")
+        log(f"[BREADTH] Downloading {len(tickers)} tickers since {start_str} ({'gap backfill' if need_gap_patch else 'incremental'})...")
         close_frames = []
         batch_size = 50
         total_batches = (len(tickers) + batch_size - 1) // batch_size
         breadth_start = time.monotonic()
 
         for b_idx in range(total_batches):
-            if time.monotonic() - breadth_start > 100.0:
-                log(f"[WARN] Breadth download hit 100s budget at batch {b_idx}/{total_batches}; proceeding cleanly")
+            if time.monotonic() - breadth_start > budget_sec:
+                log(f"[WARN] Breadth download hit {budget_sec:.0f}s budget at batch {b_idx}/{total_batches}; proceeding cleanly")
                 break
             batch = tickers[b_idx * batch_size : (b_idx + 1) * batch_size]
             raw = run_with_timeout(
@@ -877,9 +1071,9 @@ def update_market_breadth(session: requests.Session) -> dict:
                     auto_adjust=True,
                     progress=False,
                     threads=True,
-                    timeout=12,
+                    timeout=14,
                 ),
-                timeout_sec=25,
+                timeout_sec=28,
                 label=f"Breadth batch {b_idx + 1}/{total_batches}",
             )
             sub = extract_close_df(raw, batch)
@@ -912,15 +1106,16 @@ def update_market_breadth(session: requests.Session) -> dict:
             df_new = df_new[df_new["valid_count"] >= 250]
 
             if not df_new.empty:
-                df_combined = pd.concat([df_existing, df_new], ignore_index=True)
-                df_combined = (
-                    df_combined.drop_duplicates(subset=["date"], keep="last")
-                    .sort_values("date")
-                    .reset_index(drop=True)
-                )
+                if not df_existing.empty:
+                    ex_idx = df_existing.drop_duplicates(subset=["date"], keep="last").set_index("date")
+                    nw_idx = df_new.drop_duplicates(subset=["date"], keep="last").set_index("date")
+                    merged_idx = nw_idx.combine_first(ex_idx).sort_index().reset_index()
+                    df_combined = merged_idx[["date", "pct_above_20d", "pct_above_50d", "pct_above_60d", "pct_above_200d", "valid_count"]]
+                else:
+                    df_combined = df_new.sort_values("date").reset_index(drop=True)
                 df_combined.to_csv(BREADTH_CSV, index=False)
                 df_existing = df_combined
-                log(f"[BREADTH] Updated: {len(df_existing)} days (latest {df_existing['date'].iloc[-1]})")
+                log(f"[BREADTH] Updated: {len(df_existing)} days (60MA valid={df_existing['pct_above_60d'].notna().sum()}, latest {df_existing['date'].iloc[-1]})")
 
     if df_existing.empty:
         return {
@@ -1107,10 +1302,17 @@ def main():
     prev_payload = load_previous_payload()
     prev_series = prev_payload.get("series", {}) if isinstance(prev_payload, dict) else {}
 
-    log("=== Starting Resilient US Macro Dashboard Data Pipeline ===")
+    log("=== Starting Verified US Macro Dashboard Data Pipeline ===")
 
-    # 1. Parallel FRED fetch (3 workers + sequential retry for any misses)
+    # 1. Parallel FRED fetch
     fred_dfs = fetch_all_fred_parallel()
+
+    # Persist HY/IG OAS locally beyond FRED's rolling 3-year window
+    fred_dfs["hy_oas"], fred_dfs["ig_oas"] = persist_credit_spreads(
+        fred_dfs.get("hy_oas", pd.DataFrame()),
+        fred_dfs.get("ig_oas", pd.DataFrame()),
+    )
+
     series_payload = {}
     for key, (_sid, _start, _tr, digits) in FRED_SERIES_CONFIG.items():
         if key not in ("iorb_raw", "ioer_raw"):
@@ -1145,7 +1347,7 @@ def main():
     series_payload["core_capex_yoy"] = series_to_payload(compute_yoy_auto(fred_dfs.get("core_capex", pd.DataFrame())), "date", "value", 2)
     series_payload["psavert_ma12"] = series_to_payload(compute_rolling_ma(fred_dfs.get("psavert", pd.DataFrame()), 12), "date", "value", 2)
 
-    # 3. Batched Yahoo Finance macro tickers (includes DX-Y.NYB, ^VIX, ^TNX as fallbacks)
+    # 3. Batched Yahoo Finance macro tickers
     yf_macro = fetch_yf_macro_batch(
         ["^GSPC", "^MOVE", "^SKEW", "HG=F", "GC=F", "CL=F", "HYG", "TLT", "DX-Y.NYB", "^VIX", "^TNX"],
         "2010-01-01",
@@ -1175,8 +1377,8 @@ def main():
     go_df = compute_ratio(gc_df, cl_df, scale=1.0, min_den=10.0)
     series_payload["gold_oil"] = series_to_payload(go_df, "date", "value", 2)
 
-    # Smart fallback for DXY / VIX / 10Y if FRED failed
-    dxy_source = "FRED DTWEXBGS (廣義美元指數)"
+    # Smart fallback for DXY / VIX / 10Y
+    dxy_source = "FRED DTWEXBGS (廣義貿易加權美元指數)"
     if not series_payload.get("dxy", {}).get("dates"):
         if prev_series.get("dxy", {}).get("dates"):
             series_payload["dxy"] = prev_series["dxy"]
@@ -1191,11 +1393,34 @@ def main():
         series_payload["vix"] = series_to_payload(yf_macro["^VIX"], "date", "value", 2)
         log("[FALLBACK] Populated vix from Yahoo Finance ^VIX")
 
+    dgs10_for_erp = fred_dfs.get("dgs10", pd.DataFrame())
     if not series_payload.get("dgs10", {}).get("dates") and not yf_macro["^TNX"].empty:
-        series_payload["dgs10"] = series_to_payload(yf_macro["^TNX"], "date", "value", 2)
+        dgs10_for_erp = yf_macro["^TNX"]
+        series_payload["dgs10"] = series_to_payload(dgs10_for_erp, "date", "value", 2)
         log("[FALLBACK] Populated dgs10 from Yahoo Finance ^TNX")
 
-    # Preserve-on-failure guard across all remaining series
+    # 4. External official endpoints
+    log("[TREASURY] Updating daily yield curve...")
+    yield_curve = update_treasury_yield_curve(fast_session)
+    if not yield_curve.get("tenors") and prev_payload.get("yield_curve", {}).get("tenors"):
+        yield_curve = prev_payload["yield_curve"]
+
+    log("[FACTSET] Updating S&P 500 NTM EPS & Forward P/E (with backfill & >5% outlier gate)...")
+    factset_eps, factset_df = update_factset_ntm_eps(fast_session, spx_df)
+    if not factset_eps.get("dates") and prev_payload.get("factset_eps", {}).get("dates"):
+        factset_eps = prev_payload["factset_eps"]
+        factset_df = pd.DataFrame({
+            "date": factset_eps.get("dates", []),
+            "ntm_eps": factset_eps.get("ntm_eps", []),
+        })
+
+    # Compute strict Point-in-Time ERP & Earnings Yield from real FactSet NTM EPS
+    ey_pit_df, erp_pit_df, fpe_pit_df = compute_pit_erp(spx_df, dgs10_for_erp, factset_df)
+    series_payload["earnings_yield"] = series_to_payload(ey_pit_df, "date", "value", 2)
+    series_payload["erp"] = series_to_payload(erp_pit_df, "date", "value", 2)
+    series_payload["forward_pe_daily"] = series_to_payload(fpe_pit_df, "date", "value", 2)
+
+    # Preserve-on-failure guard across all series
     health_series = {}
     for k, val in list(series_payload.items()):
         if not val.get("dates") and prev_series.get(k, {}).get("dates"):
@@ -1207,23 +1432,14 @@ def main():
         else:
             status = "empty"
         cur = series_payload[k]
+        dates_arr = cur.get("dates", [])
         health_series[k] = {
             "status": status,
-            "count": len(cur.get("dates", [])),
+            "count": len(dates_arr),
+            "first_date": dates_arr[0] if dates_arr else None,
             "latest_date": cur.get("latest_date"),
             "latest": cur.get("latest"),
         }
-
-    # 4. External official endpoints
-    log("[TREASURY] Updating daily yield curve...")
-    yield_curve = update_treasury_yield_curve(fast_session)
-    if not yield_curve.get("tenors") and prev_payload.get("yield_curve", {}).get("tenors"):
-        yield_curve = prev_payload["yield_curve"]
-
-    log("[FACTSET] Updating S&P 500 NTM EPS & Forward P/E...")
-    factset_eps = update_factset_ntm_eps(fast_session, spx_df)
-    if not factset_eps.get("dates") and prev_payload.get("factset_eps", {}).get("dates"):
-        factset_eps = prev_payload["factset_eps"]
 
     log("[SENTIMENT] Updating CNN Fear & Greed and DIX...")
     cnn_fgi = update_cnn_fear_greed(fast_session)
@@ -1234,7 +1450,7 @@ def main():
     if not cicc_quadrant.get("items") and prev_payload.get("cicc_quadrant", {}).get("items"):
         cicc_quadrant = prev_payload["cicc_quadrant"]
 
-    # 6. S&P 500 market breadth
+    # 6. S&P 500 market breadth (auto-patches 60MA & summer 2025 gaps)
     market_breadth = update_market_breadth(fast_session)
 
     updated_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -1258,6 +1474,12 @@ def main():
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
     empty_keys = [k for k, v in health_series.items() if v["status"] == "empty"]
+    dix_dates = dix.get("dates", [])
+    fs_dates = factset_eps.get("dates", [])
+    mb_dates = market_breadth.get("dates", [])
+    mb_60_valid = sum(1 for x in market_breadth.get("pct_above_60d", []) if x is not None)
+    cnn_dates = cnn_fgi.get("dates", [])
+
     health_report = {
         "updated_utc": updated_utc,
         "fred_api_key_configured": bool(os.environ.get("FRED_API_KEY", "").strip()),
@@ -1267,11 +1489,34 @@ def main():
         "empty_series": empty_keys,
         "modules": {
             "yield_curve_snapshots": len(yield_curve.get("snapshots", [])),
-            "factset_eps_rows": len(factset_eps.get("dates", [])),
-            "cnn_fgi_rows": len(cnn_fgi.get("dates", [])),
-            "dix_rows": len(dix.get("dates", [])),
-            "market_breadth_rows": len(market_breadth.get("dates", [])),
-            "cicc_items": len(cicc_quadrant.get("items", [])),
+            "factset_eps": {
+                "rows": len(fs_dates),
+                "first_date": fs_dates[0] if fs_dates else None,
+                "latest_date": fs_dates[-1] if fs_dates else None,
+                "latest_ntm_eps": (factset_eps.get("latest") or {}).get("ntm_eps"),
+            },
+            "cnn_fgi": {
+                "rows": len(cnn_dates),
+                "first_date": cnn_dates[0] if cnn_dates else None,
+                "latest_date": cnn_dates[-1] if cnn_dates else None,
+                "latest": cnn_fgi.get("latest"),
+            },
+            "dix": {
+                "rows": len(dix_dates),
+                "first_date": dix_dates[0] if dix_dates else None,
+                "latest_date": dix_dates[-1] if dix_dates else None,
+                "latest_dix_pct": (dix.get("latest") or {}).get("dix_pct"),
+            },
+            "market_breadth": {
+                "rows": len(mb_dates),
+                "first_date": mb_dates[0] if mb_dates else None,
+                "latest_date": mb_dates[-1] if mb_dates else None,
+                "valid_60ma_days": mb_60_valid,
+            },
+            "cicc_quadrant": {
+                "items": len(cicc_quadrant.get("items", [])),
+                "as_of": cicc_quadrant.get("as_of"),
+            },
         },
         "series": health_series,
     }
