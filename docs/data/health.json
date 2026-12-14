@@ -1,5 +1,5 @@
 {
-  "updated_utc": "2026-12-12 02:13 UTC",
+  "updated_utc": "2026-12-14 00:58 UTC",
   "fred_api_key_configured": true,
   "dxy_source": "FRED DTWEXBGS (廣義貿易加權美元指數)",
   "total_series": 54,
@@ -26,14 +26,14 @@
       "latest_dix_pct": 43.67
     },
     "market_breadth": {
-      "rows": 2776,
+      "rows": 2777,
       "first_date": "2015-11-25",
-      "latest_date": "2026-12-10",
-      "valid_60ma_days": 547
+      "latest_date": "2026-12-11",
+      "valid_60ma_days": 548
     },
     "cicc_quadrant": {
       "items": 23,
-      "as_of": "2026-12-10"
+      "as_of": "2026-12-11"
     }
   },
   "series": {
@@ -361,34 +361,34 @@
     },
     "copper_gold": {
       "status": "ok",
+      "count": 4263,
+      "first_date": "2010-01-04",
+      "latest_date": "2026-12-13",
+      "latest": 1.461
+    },
+    "copper_gold_ma50": {
+      "status": "ok",
+      "count": 4248,
+      "first_date": "2010-01-26",
+      "latest_date": "2026-12-13",
+      "latest": 1.552
+    },
+    "hyg_tlt": {
+      "status": "ok",
       "count": 4262,
       "first_date": "2010-01-04",
       "latest_date": "2026-12-11",
-      "latest": 1.462
+      "latest": 0.9308
     },
-    "copper_gold_ma50": {
+    "hyg_tlt_ma50": {
       "status": "ok",
       "count": 4247,
       "first_date": "2010-01-26",
       "latest_date": "2026-12-11",
-      "latest": 1.554
-    },
-    "hyg_tlt": {
-      "status": "ok",
-      "count": 4261,
-      "first_date": "2010-01-04",
-      "latest_date": "2026-12-10",
-      "latest": 0.9313
-    },
-    "hyg_tlt_ma50": {
-      "status": "ok",
-      "count": 4246,
-      "first_date": "2010-01-26",
-      "latest_date": "2026-12-10",
-      "latest": 0.957
+      "latest": 0.9559
     },
     "gold_oil": {
-      "status": "ok",
+      "status": "cached_fallback",
       "count": 4260,
       "first_date": "2010-01-04",
       "latest_date": "2026-12-11",
