@@ -2,8 +2,10 @@ name: Update Macro Dashboard Data
 
 on:
   schedule:
-    # Mon-Fri at 09:00 UTC (04:00 AM EST / 05:00 AM EDT)
-    - cron: '0 9 * * 1-5'
+    # 周二至周六 02:27 UTC（美东周一至周五 21:27 EST / 22:27 EDT）：拉取收盘当日数据（SPX / DIX / CNN FGI / MOVE / SKEW）
+    - cron: '27 2 * * 2-6'
+    # 周二至周六 13:27 UTC（美东周二至周六 08:27 EST / 09:27 EDT）：补齐 FRED T+1 数据（HY OAS / SOFR / 10Y-2Y / VIX）及最新市场宽度
+    - cron: '27 13 * * 2-6'
   workflow_dispatch:
 
 permissions:
