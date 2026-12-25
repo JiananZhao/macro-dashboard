@@ -1,5 +1,5 @@
 {
-  "updated_utc": "2026-12-25 09:17 UTC",
+  "updated_utc": "2026-12-25 19:25 UTC",
   "fred_api_key_configured": true,
   "dxy_source": "FRED DTWEXBGS (廣義貿易加權美元指數)",
   "total_series": 54,
@@ -88,10 +88,10 @@
     },
     "epu": {
       "status": "ok",
-      "count": 6201,
+      "count": 6202,
       "first_date": "2010-01-01",
-      "latest_date": "2026-12-23",
-      "latest": 703.6
+      "latest_date": "2026-12-24",
+      "latest": 399.8
     },
     "dgs10": {
       "status": "ok",
@@ -298,10 +298,10 @@
     },
     "epu_ma30": {
       "status": "ok",
-      "count": 6192,
+      "count": 6193,
       "first_date": "2010-01-10",
-      "latest_date": "2026-12-23",
-      "latest": 452.6
+      "latest_date": "2026-12-24",
+      "latest": 450.9
     },
     "risk_neutral_10y": {
       "status": "ok",
